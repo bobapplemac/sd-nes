@@ -40,3 +40,6 @@ BenchmarkDotNet.Artifacts/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local commercial ROM collection
+/roms/

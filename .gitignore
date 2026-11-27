@@ -1,0 +1,42 @@
+# .NET build and publish output
+[Bb]in/
+[Oo]bj/
+artifacts/
+publish/
+*.nupkg
+*.snupkg
+
+# IDE and user-specific state
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# Test and coverage output
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+BenchmarkDotNet.Artifacts/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local ROM images and captures (licensed fixtures require explicit review)
+*.nes
+*.fds
+*.unf
+*.unif
+*.sav
+*.vcd
+/local/
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -72,6 +72,8 @@ The [local CLI publish](../../README.md#local-cli-publish) was verified on Windo
 
 The publish from commit `4852e0d` also ran relative-path scripts outside the checkout with the PPU memory-port signals. Each synthetic NROM-128 wrote `$5A` through $2007 to logical PPU address `$252B`. The falling /WR capture at edge 1,372,808 reported physical CIRAM `$12B` for horizontal mirroring and `$52B` for vertical. Both physical reads returned `$5A`. Each layout produced 13 matching CSV records in two sessions with zero drops after excluding session identity. The two assemblies, matching MIT license and runtime metadata were verified again.
 
+A fresh publish from `c7f498d` ran the synthetic [DMA overlap](../../tests/SDNES.Core.Tests/ObservationTests.cs) from a separate fixture directory. The DMC GET at `$C001` triggered at edge 19,464. The latched OAM offset stayed at `$90` until its source read resumed at `$0290` on edge 19,512. The physical OAM page contained `$5A` at offset 0. Both independently loaded sessions produced 888 matching CSV records after excluding session identity, with zero drops. The publish contained the two assemblies, symbols, CLI runtime metadata and the matching MIT license.
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.

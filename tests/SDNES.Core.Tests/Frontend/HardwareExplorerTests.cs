@@ -42,10 +42,12 @@ public sealed class HardwareExplorerTests
         HardwareExplorerSnapshot after = HardwareExplorerSnapshot.Capture(machine);
         Assert.AreEqual(before.State.SessionId, after.State.SessionId);
         Assert.AreEqual(1UL, after.State.Edge);
-        Assert.AreEqual<SignalReading?>(new SignalReading(1, 1, 1, 0), clock.Reading);
+        Assert.AreEqual("1", DigitalReadout.FromSignal(clock.Description, clock.Reading).HexadecimalValue);
 
         MachineSnapshot settled = machine.GetSnapshot();
         HardwareExplorerSignal[] readings = after.Sections.SelectMany(section => section.Signals).ToArray();
+        HardwareExplorerSignal afterClock = readings.Single(signal => signal.Description.Id == "Board.MasterClock");
+        Assert.AreEqual("0", DigitalReadout.FromSignal(afterClock.Description, afterClock.Reading).HexadecimalValue);
         CollectionAssert.AreEquivalent(machine.GetSignalDescriptions().ToArray(),
             readings.Select(signal => signal.Description).ToArray());
         foreach (HardwareExplorerSignal signal in readings)

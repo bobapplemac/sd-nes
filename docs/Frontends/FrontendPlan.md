@@ -42,6 +42,8 @@ The logic analyzer can project a drained trace batch onto a whole signal or one 
 
 The hardware explorer groups the published signal descriptions and one settled machine snapshot by motherboard connection, chip and cartridge. It places CPU, DMA and APU observations under the same physical U6 designation, identifies the logical reset, decoder and controller buffer circuits, and associates each physical memory region with its component. Readings preserve the original signal IDs, directions, polarities and bus masks. With power off, the component and signal names remain available and their readings are absent. [Explorer projection](../../src/SDNES.Presentation/HardwareExplorerSnapshot.cs) · [Directed snapshot checks](../../tests/SDNES.Core.Tests/Frontend/HardwareExplorerTests.cs)
 
+The front panel and explorer can project an observed signal into hexadecimal text and one indicator per bit, ordered from most to least significant. A hexadecimal digit is `?` when any bit it represents is unknown. An undriven, known bus bit still displays its retained value. Contention has a separate indicator, including on bits whose value resolves under a qualified rule. Internal registers have no pin drive indication, and active-low pins display their raw level alongside their polarity. An absent reading has no hexadecimal value. [Digital readout](../../src/SDNES.Presentation/DigitalReadout.cs)
+
 ## Headless CLI
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.

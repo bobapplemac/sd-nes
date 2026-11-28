@@ -126,7 +126,7 @@ VAL-007/011 may use local copies of Donkey Kong and Super Mario Bros. for opt-in
 | Super Mario Bros. (World) | `3337EC46` | `393A432F` | `D445F698` |
 | Nintendo's Tetris (USA), later expansion | `6D72C53A` | `D16EA396` | `1394F57E` |
 
-P17 uses the [verified cartridge metadata](../Hardware/CartridgeScope.md#verified-local-containers) to verify actual header classification, each chip's contents, and the canonical payload SHA-1. The NROM pairs must normalize to the same board and chip contents regardless of path. The initial loader must report unsupported hardware for both Tetris containers. Later, compare the NES 2.0 configuration with explicit SEROM construction from the legacy payload. The standard suite exercises the same equivalence and error rules with synthetic images.
+The [local fixture runner](../../tests/SDNES.Core.Tests/Validation/LocalNromDemonstrations.cs) checks actual header classification, byte length, both chip CRC32 values, the payload CRC32 and the canonical payload SHA-1 for all six documented files. The whole-file CRC32 pins the specific local container for that run. The runtime loader selects hardware from the header and accepts equivalent supported headers independently of these fixture checks. The NROM pairs must construct the same board with identical ROM chip contents. The initial loader must report mapper 1 as unsupported for both Tetris containers. Later, compare the NES 2.0 configuration with explicit SEROM construction from the legacy payload. The standard suite exercises equivalence and error rules with synthetic images.
 
 ## Optional fixture run results
 
@@ -135,6 +135,8 @@ The [SingleStepTests runner](../../tests/SDNES.Core.Tests/Validation/SingleStepC
 The [local demonstration runner](../../tests/SDNES.Core.Tests/Validation/LocalNromDemonstrations.cs) verified each approved PRG+CHR SHA-1, compared chip data and mirroring, and booted both containers for each NROM title. Both containers gave the same first complete nonuniform frame within 32,000,000 master transitions. The hashes below identify the toolkit-independent display RGB mapping in its packed ARGB form, serialized as little-endian words. They measure equivalence between the two containers. Console fidelity is judged against independent hardware and timing cases. Both Tetris containers returned an unsupported mapper 1 error.
 
 At commit `4852e0d` the opt-in Release run passed all five fixture tests. The 2,560,000 CPU cases, both NROM frame numbers and hashes, and both MMC1 rejection cases matched the earlier results.
+
+The four expanded local commercial fixture cases passed in Release. The six files matched their documented header formats and sizes, whole-file and chip CRC32 values, and payload identities. Both NROM frame numbers, edges and hashes below matched the previous run. Git still excludes `/roms/` and tracks no files under it.
 
 | Fixture | First nonuniform frame | Inclusive edges | Host ARGB SHA-256 |
 |---|---:|---|---|

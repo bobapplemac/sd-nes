@@ -35,7 +35,7 @@ CART-R001,CART-003/004,P04/P13/P17,VAL-007/011,I09/I15,VAL-CART-001,Provisional 
 CART-R002,CART-001/003,P13/P17,VAL-002/007,I03/I09,VAL-CART-001/VAL-CART-002/VAL-012,Provisional implementation evidence recorded
 CART-R003,CART-002,P13/P14/P17,VAL-007/008,I09/I16,VAL-CART-002/VAL-API-001,Container and raw construction pin traces match in all four configurations
 CART-R004,CART-002,P13/P14/P17,VAL-007/008,I09/I16,VAL-CART-002/VAL-API-001,Raw geometry and field-specific container error cases pass
-CART-R005,CART-002/003/004,P04/P17,VAL-007/011,I09/I15/I21,VAL-CART-002/VAL-011,Two local container pairs passed boot and display comparisons
+CART-R005,CART-002/003/004,P04/P17,VAL-007/011,I09/I15/I21,VAL-CART-002/VAL-011,Opt-in verification pins six containers and their canonical chip payloads and compares NROM boot and display
 API-R001,ARC-005–007,P14,VAL-008/009,I16,VAL-API-001,Provisional implementation evidence recorded
 API-R002,ARC-005–007,P14,VAL-003/008,I04/I08/I10/I16,VAL-SRAM-004/VAL-SOC-007/VAL-API-001,Provisional implementation evidence recorded
 API-R003,ARC-005–007,P14,VAL-009,I16,VAL-API-001/VAL-API-003,Provisional implementation evidence recorded

@@ -14,21 +14,30 @@ public sealed class LocalNromDemonstrations
     [TestMethod]
     [TestCategory("ExternalFixtures")]
     [DataRow("Donkey Kong (World) (Rev A).nes", "Donkey Kong (World) (Rev 1).nes",
-        "D222DBBA5BD3716BBF62CA91167C6A9D15C60065", NromVariant.Nrom128, NametableMirroring.Horizontal)]
+        "D222DBBA5BD3716BBF62CA91167C6A9D15C60065", NromVariant.Nrom128, NametableMirroring.Horizontal,
+        0xE40B593Bu, 0x053014FFu, 0xF56A5B10u, 0xA21D7C2Eu, 0x6F97C721u)]
     [DataRow("Super Mario Bros. (World).nes", "Super Mario Bros. (World).nes",
-        "FACEE9C577A5262DBE33AC4930BB0B58C8C037F7", NromVariant.Nrom256, NametableMirroring.Vertical)]
+        "FACEE9C577A5262DBE33AC4930BB0B58C8C037F7", NromVariant.Nrom256, NametableMirroring.Vertical,
+        0x3337EC46u, 0x393A432Fu, 0x5CF548D3u, 0x867B51ADu, 0xD445F698u)]
     public void EquivalentContainersBootToAnIdenticalNonuniformFrame(
-        string legacyFile, string newerFile, string sha1, NromVariant variant, NametableMirroring mirroring)
+        string legacyFile, string newerFile, string sha1, NromVariant variant, NametableMirroring mirroring,
+        uint legacyFileCrc, uint newerFileCrc, uint prgCrc, uint chrCrc, uint payloadCrc)
     {
         string directory = FindLocalFixtureRoot();
-        NromCartridge legacy = LoadKnownPayload(Path.Combine(directory, "ines", legacyFile), sha1);
-        NromCartridge newer = LoadKnownPayload(Path.Combine(directory, "nes2", newerFile), sha1);
+        var payload = new FixturePayload(variant == NromVariant.Nrom128 ? 16_384 : 32_768, 8_192,
+            prgCrc, chrCrc, payloadCrc, sha1);
+        byte[] legacyImage = VerifyFixture(Path.Combine(directory, "ines", legacyFile), nes20: false, legacyFileCrc, payload);
+        byte[] newerImage = VerifyFixture(Path.Combine(directory, "nes2", newerFile), nes20: true, newerFileCrc, payload);
+        NromCartridge legacy = CartridgeImageLoader.Load(legacyImage);
+        NromCartridge newer = CartridgeImageLoader.Load(newerImage);
         Assert.AreEqual(variant, legacy.Variant);
         Assert.AreEqual(variant, newer.Variant);
         Assert.AreEqual(mirroring, legacy.Mirroring);
         Assert.AreEqual(mirroring, newer.Mirroring);
         Assert.IsTrue(legacy.PrgRom.SequenceEqual(newer.PrgRom));
         Assert.IsTrue(legacy.ChrRom.SequenceEqual(newer.ChrRom));
+        Assert.IsTrue(legacy.PrgRom.SequenceEqual(legacyImage.AsSpan(16, payload.PrgSize)));
+        Assert.IsTrue(legacy.ChrRom.SequenceEqual(legacyImage.AsSpan(16 + payload.PrgSize, payload.ChrSize)));
 
         DisplayFrame legacyFrame = RunUntilVisibleFrame(legacy);
         DisplayFrame newerFrame = RunUntilVisibleFrame(newer);
@@ -46,25 +55,56 @@ public sealed class LocalNromDemonstrations
 
     [TestMethod]
     [TestCategory("ExternalFixtures")]
-    [DataRow("ines")]
-    [DataRow("nes2")]
-    public void TetrisRemainsAnUnsupportedMapperInTheReferenceScope(string subdirectory)
+    [DataRow("ines", false, 0x6D72C53Au)]
+    [DataRow("nes2", true, 0xD16EA396u)]
+    public void TetrisRemainsAnUnsupportedMapperInTheReferenceScope(string subdirectory, bool nes20, uint fileCrc)
     {
         string path = Path.Combine(FindLocalFixtureRoot(), subdirectory, "Tetris (USA).nes");
-        AssumeFileAvailable(path);
-        using FileStream image = File.OpenRead(path);
+        var payload = new FixturePayload(32_768, 16_384, 0x943DFBBE, 0x251AF21C, 0x1394F57E,
+            "FD9079CB5E8479EB06D93C2AE5175BFCE871746A");
+        byte[] image = VerifyFixture(path, nes20, fileCrc, payload);
         NotSupportedException error = Assert.ThrowsExactly<NotSupportedException>(() => CartridgeImageLoader.Load(image));
         StringAssert.Contains(error.Message, "Mapper 1");
     }
 
-    private static NromCartridge LoadKnownPayload(string path, string sha1)
+    private static byte[] VerifyFixture(string path, bool nes20, uint fileCrc, FixturePayload expected)
     {
         AssumeFileAvailable(path);
         byte[] image = File.ReadAllBytes(path);
-        NromCartridge cartridge = CartridgeImageLoader.Load(image);
-        Assert.AreEqual(sha1, Convert.ToHexString(SHA1.HashData(image.AsSpan(16))));
-        return cartridge;
+        Assert.HasCount(16 + expected.PrgSize + expected.ChrSize, image, "Container size");
+        Assert.IsTrue(image.AsSpan(0, 4).SequenceEqual("NES\u001A"u8), "Header magic");
+        Assert.AreEqual(nes20 ? 8 : 0, image[7] & 0x0C, "Header format bits");
+        Assert.AreEqual(expected.PrgSize, image[4] * 16_384, "Declared PRG-ROM size");
+        Assert.AreEqual(expected.ChrSize, image[5] * 8_192, "Declared CHR-ROM size");
+
+        ReadOnlySpan<byte> payload = image.AsSpan(16);
+        Assert.AreEqual(expected.Sha1, Convert.ToHexString(SHA1.HashData(payload)), "Canonical payload identity");
+        Assert.AreEqual(expected.PayloadCrc, ComputeCrc32(payload), "Payload CRC32");
+        Assert.AreEqual(expected.PrgCrc, ComputeCrc32(payload[..expected.PrgSize]), "PRG-ROM CRC32");
+        Assert.AreEqual(expected.ChrCrc, ComputeCrc32(payload[expected.PrgSize..]), "CHR-ROM CRC32");
+        Assert.AreEqual(fileCrc, ComputeCrc32(image), "Whole-file CRC32 of the documented container");
+        return image;
     }
+
+    private static uint ComputeCrc32(ReadOnlySpan<byte> bytes)
+    {
+        const uint ReflectedCrc32Polynomial = 0xEDB88320;
+        uint remainder = uint.MaxValue;
+        foreach (byte value in bytes)
+        {
+            remainder ^= value;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                bool lowBitSet = (remainder & 1) != 0;
+                remainder >>= 1;
+                if (lowBitSet)
+                    remainder ^= ReflectedCrc32Polynomial;
+            }
+        }
+        return ~remainder;
+    }
+
+    private sealed record FixturePayload(int PrgSize, int ChrSize, uint PrgCrc, uint ChrCrc, uint PayloadCrc, string Sha1);
 
     private static DisplayFrame RunUntilVisibleFrame(NromCartridge cartridge)
     {

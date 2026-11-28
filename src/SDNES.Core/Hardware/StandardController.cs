@@ -8,6 +8,8 @@ internal sealed class StandardController(Signal parallelLoad, Signal clock, Sign
     private bool previousClockLevel = clock.Value;
 
     public ControllerButtons PressedButtons { get; set; }
+    public byte ShiftRegister => shiftRegister;
+
 
     public void SampleLoadAndClock()
     {

@@ -43,6 +43,64 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void ControllerSnapshotsShowBothSerialPathsWithoutClockingEitherPad()
+    {
+        byte[] program =
+        [
+            0xA9, 1, 0x8D, 0x16, 0x40,            // Assert OUT0 to load both pads.
+            0xA9, 0, 0x8D, 0x16, 0x40,            // Release OUT0 for serial reads.
+            0xAD, 0x16, 0x40, 0x85, 0x02,         // Pad 1 A
+            0xAD, 0x16, 0x40, 0x85, 0x03,         // Pad 1 B
+            0xAD, 0x17, 0x40, 0x85, 0x04,         // Pad 2 A
+            0xAD, 0x17, 0x40, 0x85, 0x05,         // Pad 2 B
+            0x4C, 0x1E, 0x80                     // JMP $801E
+        ];
+        using var observed = StartMachine(program);
+        using var control = StartMachine(program);
+        foreach (NesMachine machine in new[] { observed, control })
+        {
+            machine.QueueControllerButtons(1, ControllerButtons.A);
+            machine.QueueControllerButtons(2, ControllerButtons.B);
+        }
+
+        const string port1ReadN = "Rp2A03G.ControllerRead1N";
+        const string port1SerialN = "Board.ControllerSerial1N";
+        const string port2SerialN = "Board.ControllerSerial2N";
+        const string pad1ShiftRegister = "Controller1.ShiftRegister";
+        const string pad2ShiftRegister = "Controller2.ShiftRegister";
+        string[] signals = [port1ReadN, port1SerialN, port2SerialN, pad1ShiftRegister, pad2ShiftRegister];
+        using var observedTrace = observed.CreateTraceCapture(signals, 64);
+        using var controlTrace = control.CreateTraceCapture(signals, 64);
+
+        MachineSnapshot selected = observed.GetSnapshot(signals);
+        while (selected.Signals[port1ReadN].Value != 0 && selected.State.Edge < 1_200)
+        {
+            observed.StepEdges(1);
+            selected = observed.GetSnapshot(signals);
+        }
+
+        Assert.AreEqual(0U, selected.Signals[port1ReadN].Value);
+        Assert.AreEqual(new SignalReading(0, 1, 1, 0), selected.Signals[port1SerialN]);
+        Assert.AreEqual(new SignalReading(1, 1, 1, 0), selected.Signals[port2SerialN]);
+        Assert.AreEqual(new SignalReading(0xFE, 0, 0xFF, 0), selected.Signals[pad1ShiftRegister]);
+        Assert.AreEqual(new SignalReading(0xFD, 0, 0xFF, 0), selected.Signals[pad2ShiftRegister]);
+        Assert.AreEqual(selected.Signals[pad1ShiftRegister], observed.GetSnapshot(pad1ShiftRegister).Signals[pad1ShiftRegister]);
+
+        const int finalEdge = 1_200;
+        observed.StepEdges(finalEdge - (int)selected.State.Edge);
+        control.StepEdges(finalEdge);
+        var observedBatch = observedTrace.ReadAvailable();
+        var controlBatch = controlTrace.ReadAvailable();
+        Assert.AreEqual(0UL, observedBatch.DroppedCount);
+        Assert.AreEqual(0UL, controlBatch.DroppedCount);
+        CollectionAssert.AreEqual(controlBatch.Records.ToArray(), observedBatch.Records.ToArray());
+        byte[] readButtons = observed.InspectPhysicalMemory(MemoryRegion.Wram, 2, 4).Bytes.Select(value => (byte)(value & 1)).ToArray();
+        CollectionAssert.AreEqual(new byte[] { 1, 0, 0, 1 }, readButtons);
+        Assert.AreEqual(0x3FU, observed.GetSnapshot(pad1ShiftRegister).Signals[pad1ShiftRegister].Value);
+        Assert.AreEqual(0x3FU, observed.GetSnapshot(pad2ShiftRegister).Signals[pad2ShiftRegister].Value);
+    }
+
+    [TestMethod]
     public void TraceTriggerRecordsKnownDriverMaskAndKeepsEachReadersOverrunIndependent()
     {
         using var machine = StartMachine([0x4C, 0, 0x80]);

@@ -28,6 +28,10 @@ internal static class SignalCatalog
         Wire("Rp2A03G.Out0", board => board.Out0, direction: SignalDirection.Output),
         Wire("Rp2A03G.Out1", board => board.Out1, direction: SignalDirection.Output),
         Wire("Rp2A03G.Out2", board => board.Out2, direction: SignalDirection.Output),
+        Wire("Board.ControllerSerial1N", board => board.ControllerSerial1N, activeLow: true, direction: SignalDirection.Input),
+        Wire("Board.ControllerSerial2N", board => board.ControllerSerial2N, activeLow: true, direction: SignalDirection.Input),
+        ControllerShiftRegister("Controller1.ShiftRegister", board => board.Controller1),
+        ControllerShiftRegister("Controller2.ShiftRegister", board => board.Controller2),
         Counter("Rp2A03G.CpuCyclePhase", 5, board => (uint)board.Cpu.CpuCyclePhase),
         Counter("Rp2A03G.DmaGetCycle", 1, board => board.Cpu.DmaGetCycle ? 1U : 0U),
         Counter("Rp2A03G.CoreReadHeld", 1, board => board.Cpu.CoreReadHeld ? 1U : 0U),
@@ -121,4 +125,8 @@ internal static class SignalCatalog
         return new(new SignalDescription(id, width, SignalKind.RegisterOrCounter, false),
             board => new SignalReading(readValue(board), 0, widthMask, 0));
     }
+
+    private static SignalSource ControllerShiftRegister(string id, Func<Motherboard, StandardController?> controller) =>
+        new(new SignalDescription(id, 8, SignalKind.RegisterOrCounter, false), board =>
+            controller(board) is StandardController pad ? new SignalReading(pad.ShiftRegister, 0, 0xFF, 0) : default);
 }

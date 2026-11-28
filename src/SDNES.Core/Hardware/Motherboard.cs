@@ -29,6 +29,9 @@ internal sealed class Motherboard
     public Signal CartridgeIrqN { get; } = new() { Value = true };
     public Signal ControllerRead1N { get; } = new() { Value = true };
     public Signal ControllerRead2N { get; } = new() { Value = true };
+    // The unconnected controller inputs are pulled to raw high on the motherboard.
+    public Signal ControllerSerial1N { get; } = new() { Value = true };
+    public Signal ControllerSerial2N { get; } = new() { Value = true };
     public Signal Out0 { get; } = new();
     public Signal Out1 { get; } = new();
     public Signal Out2 { get; } = new();
@@ -76,15 +79,12 @@ internal sealed class Motherboard
                 PpuUpperAddress, PpuMemoryAddress, PpuAddressData, PpuReadN, CiramChipEnableN, CiramA10);
         }
 
-        // The unconnected inputs are pulled to raw high on the motherboard.
-        var controllerSerial1N = new Signal { Value = true };
-        var controllerSerial2N = new Signal { Value = true };
         if (controller1Connected)
-            Controller1 = new StandardController(Out0, ControllerRead1N, controllerSerial1N);
+            Controller1 = new StandardController(Out0, ControllerRead1N, ControllerSerial1N);
         if (controller2Connected)
-            Controller2 = new StandardController(Out0, ControllerRead2N, controllerSerial2N);
-        controller1ReadBuffer = new ControllerReadBuffer(ControllerRead1N, controllerSerial1N, CpuData);
-        controller2ReadBuffer = new ControllerReadBuffer(ControllerRead2N, controllerSerial2N, CpuData);
+            Controller2 = new StandardController(Out0, ControllerRead2N, ControllerSerial2N);
+        controller1ReadBuffer = new ControllerReadBuffer(ControllerRead1N, ControllerSerial1N, CpuData);
+        controller2ReadBuffer = new ControllerReadBuffer(ControllerRead2N, ControllerSerial2N, CpuData);
     }
 
     public void StepClockEdge()

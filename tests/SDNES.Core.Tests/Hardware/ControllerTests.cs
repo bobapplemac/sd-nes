@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SDNES.Cartridges;
 using SDNES.Hardware;
+using SDNES.Observation;
 
 namespace SDNES.Tests.Hardware;
 
@@ -63,6 +64,10 @@ public sealed class ControllerTests
 
         Assert.AreEqual((byte)0xA0, board.CpuData.Value);
         Assert.AreEqual((byte)0x1F, board.CpuData.DrivenMask);
+        Span<SignalReading> snapshot = stackalloc SignalReading[SignalCatalog.Descriptions.Count];
+        SignalCatalog.SampleSettledSignals(board, snapshot);
+        Assert.AreEqual(new SignalReading(1, 1, 1, 0), snapshot[SignalCatalog.IndexOf("Board.ControllerSerial1N")]);
+        Assert.AreEqual(default(SignalReading), snapshot[SignalCatalog.IndexOf("Controller1.ShiftRegister")]);
     }
 
     [TestMethod]

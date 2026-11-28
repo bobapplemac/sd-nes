@@ -8,7 +8,7 @@ S00 Approve charter and index. S01 Audit reference hardware and evidence. S02 De
 
 For the current unattended session the owner explicitly delegated conditional authority to record a provisional G0 decision on the owner's behalf. Apply the full G0 criteria above and consult the [temporary delegation](OwnerReview.md#unattended-session-authorization) for the session boundary.
 
-## Phase 1 — Foundations (current)
+## Phase 1 — Foundations
 M01 Library structure and simple bit utilities. M02 Clock, execution and lifecycle. M03 Memory, motherboard interconnects and bus resolution. M04 Headless inspection and deterministic test harness. Gate G1: simple digital components connected and validated at edge resolution.
 
 ## Phase 2 — CPU and cartridge
@@ -19,6 +19,8 @@ M09 PPU timing/registers/rendering. M10 APU digital channels/frame counter. M11 
 
 ## Phase 4 — Interfaces and release
 M13 Game frontend (no speed requirement). M14 Independent front panel, logic analyzer, explorer and memory inspector. M15 Combined workbench and release review. Diagnostics/CLI needed for earlier validation may be implemented earlier under approved contracts. Gate G4: initial canonical reference release, documentation, tests, and the Donkey Kong and Super Mario Bros. demonstrations.
+
+The implementation has reached release qualification. See the [owner review queue](OwnerReview.md#release-review) for current evidence, limitations and decisions at G1–G4.
 
 Implementation gates assess the implemented behavior, verification results and applicable VAL-012 source review for their milestones. Full reference conformance requires verification of all applicable mandatory requirements. The owner may approve an experimental or incomplete release with documented limitations and qualified claims. [Validation and release rules](../Validation/ValidationStrategy.md#release-rules)
 

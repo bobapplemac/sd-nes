@@ -14,7 +14,7 @@ On 2026-11-27 the project owner delegated autonomous work for the unattended ses
 
 ## Review queue
 
-The [G0 assessment](#g0-readiness-assessment) records provisional authorization separately from the delegation. Final acceptance remains with the owner.
+The [G0 assessment](#g0-readiness-assessment) records provisional authorization separately from the delegation. Final acceptance remains with the owner. The [combined timing experiment](../Validation/ValidationStrategy.md#combined-timing-experiment) carries regression evidence across the pending DMA, interrupt and rendering decisions.
 
 Start source review at [the motherboard edge order](../../src/SDNES.Core/Hardware/Motherboard.cs), [CPU bus-cycle sequencing](../../src/SDNES.Core/Hardware/Cpu/CpuCore.BusCycles.cs), [RP2A03G DMA selection](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.Dma.cs), [PPU memory pins](../../src/SDNES.Core/Hardware/Ppu/Rp2C02G.MemoryPort.cs) and [the APU pulse path](../../src/SDNES.Core/Hardware/Apu/PulseChannel.cs). Trace a closing SRAM write before bus resolution, an indexed CPU operation, a DMC get that delays OAM, an ALE-to-pattern fetch, and a pulse timer reload.
 

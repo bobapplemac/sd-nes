@@ -1,7 +1,7 @@
 requirement_id,owning_spec,planning_task,verification_area,implementation_task,test_id,status
 PRJ-R001,PRJ-001,P14,VAL-008,I01/I16,VAL-API-001,Provisional implementation evidence recorded
 PRJ-R002,PRJ-001,P06,VAL-007,I03/I04/I09/I15,VAL-BOARD-001/VAL-CART-001/VAL-012,Provisional implementation evidence recorded
-PRJ-R003,PRJ-001,P08,VAL-003,I04/I08/I10/I14/I15,VAL-CLOCK-001/VAL-PPU-005/VAL-SOC-005,Directed tests pass. D31/D32 qualification open
+PRJ-R003,PRJ-001,P08,VAL-003,I04/I08/I10/I14/I15/I21,VAL-CLOCK-001/VAL-PPU-005/VAL-SOC-005,Directed tests pass. Combined timing proposals have isolated regression evidence and await owner review
 PRJ-R004,PRJ-001,P09-P13,VAL-004/005/006,I05/I07/I10/I12/I13/I14,VAL-CPU-001–007/VAL-PPU-006/VAL-PPU-007/VAL-APU-001–010,Directed and sampled external validation. Timing qualification open
 PRJ-R005,PRJ-001,P15/P16/P17,VAL-009/010,I03/I17/I20,VAL-API-002/VAL-UI-003,Core inspection passes. Workbench validation pending
 PRJ-R006,PRJ-001,P14,VAL-009,I04/I16/I17,VAL-API-001/VAL-API-003,Provisional implementation evidence recorded
@@ -26,7 +26,7 @@ CLK-R004,ARC-002/003/004,P08,VAL-002/003/009,I03/I04/I08/I10,VAL-SRAM-001/VAL-SR
 CLK-R005,ARC-002/003/004,P08,VAL-003/009,I04/I16/I17,VAL-CLOCK-001/VAL-API-002/VAL-API-003,Provisional implementation evidence recorded
 SIG-R001,ARC-002/003/004,P07,VAL-002,I02/I03/I08/I10,VAL-002/VAL-BOARD-001/VAL-012,Provisional implementation evidence recorded
 SIG-R002,ARC-002/003/004,P07,VAL-002/003,I02/I03/I10/I17,VAL-BUS-001/VAL-SRAM-001/VAL-SRAM-003/VAL-API-003,Provisional implementation evidence recorded
-SIG-R003,ARC-002/003/004,P07,VAL-002/003,I02/I03/I09/I10/I14,VAL-BUS-001/VAL-SRAM-003/VAL-CART-001/VAL-SOC-005,Directed tests pass. D31/D32 contention qualification open
+SIG-R003,ARC-002/003/004,P07,VAL-002/003,I02/I03/I09/I10/I14/I21,VAL-BUS-001/VAL-SRAM-003/VAL-CART-001/VAL-SOC-005,Directed tests pass. D31/D32 contention proposals passed isolated directed and AccuracyCoin fixtures and await owner approval
 SIG-R004,ARC-002/003/004,P07,VAL-002,I03/I04/I08/I09/I10/I14,VAL-CLOCK-001/VAL-BOARD-001/VAL-SOC-007/VAL-PPU-003,Provisional implementation evidence recorded
 PRJ-R015,PRJ-001,P02/P05/P06/P09/P10/P12/P17,VAL-003/004/007/008,I04/I07/I08/I10/I15,VAL-CPU-007/VAL-SRAM-004/VAL-SOC-007/VAL-PPU-004,Provisional implementation evidence recorded
 PRJ-R016,PRJ-001,P14/P17,review/VAL-008,I01/I15/I18,VAL-008/VAL-UI-004,Provisional implementation evidence recorded

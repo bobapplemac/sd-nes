@@ -1,5 +1,6 @@
 using SDNES.Cartridges;
 using SDNES.Hardware;
+using SDNES.Hardware.Cpu;
 
 namespace SDNES.Core.Tests.Hardware.Cpu;
 
@@ -366,6 +367,52 @@ public sealed class DmaTests
         }
         TestContext.WriteLine(
             $"ROM D0 {romD0}, controller D0 1, overlap ${overlapValue:X2}, resumed CPU ${resumedCpuValue:X2}, DMC first-bit delta {firstBitDelta}.");
+    }
+
+    [TestMethod]
+    [DataRow(0x00)]
+    [DataRow(0x20)]
+    public void WramOamDmaWithHeldApuReadExposesStatusBitFiveAndControllerContention(int wramStatusBitFive)
+    {
+        Motherboard board = CreateBoard(
+        [
+            0xA9, 0x04, 0x8D, 0x15, 0x40,               // Enable triangle length.
+            0xA9, 0x18, 0x8D, 0x0B, 0x40,               // Load triangle length.
+            0xA9, (byte)wramStatusBitFive, 0x8D, 0x15, 0x02, // Seed WRAM $0215.
+            0xA9, 0xFF, 0x8D, 0x16, 0x02,               // Seed WRAM $0216.
+            0xA9, 0x02, 0x8D, 0x14, 0x40, 0xEA          // Start page 2 OAM DMA.
+        ]);
+        FindAtDataPhase(board, 0x4014, read: false);
+        CloseCycle(board);
+        Assert.IsTrue(board.Cpu.CoreReadHeld);
+        // Arrange the halted read in the APU region before any OAM source cycle.
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x4000);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+
+        FindAtDataPhase(board, 0x0215, read: true);
+        Assert.AreEqual(0x4015, board.Cpu.InternalReadAddress);
+        Assert.AreEqual(0, board.Cpu.InternalRetainedData & 0x20);
+        Assert.AreEqual(wramStatusBitFive, board.CpuData.Value & 0x20);
+        Assert.AreEqual(0xFF, board.CpuData.DrivenMask);
+        Assert.IsTrue(board.ControllerRead1N.Value);
+        CloseCycle(board);
+        Assert.IsTrue(board.Cpu.OamDmaWriting);
+        CloseCycle(board);
+        byte transferredStatus = board.Ppu.ReadPhysicalOam(0x15);
+        Assert.AreEqual(0x04, transferredStatus);
+
+        AdvanceToDataPhase(board);
+        Assert.AreEqual(0x0216, board.CpuAddress.Value);
+        Assert.AreEqual(0x4016, board.Cpu.InternalReadAddress);
+        Assert.IsFalse(board.ControllerRead1N.Value);
+        Assert.AreEqual(0xFF, board.CpuData.DrivenMask);
+        Assert.AreEqual(0x1F, board.CpuData.ConflictMask);
+        Assert.AreEqual(0xE0, board.CpuData.KnownMask);
+        var fault = Assert.ThrowsExactly<UndefinedCpuReadException>(() => CloseCycle(board));
+        Assert.AreEqual(0x0216, fault.Address);
+        Assert.AreEqual(0xE0, fault.KnownMask);
+        TestContext.WriteLine($"WRAM D5 ${wramStatusBitFive:X2}, OAM status ${transferredStatus:X2}, $0216 conflict mask $1F.");
     }
 
     private static Motherboard CreateBoard(byte[] instructions, byte? sampleOffset = null, byte sampleData = 0xBF)

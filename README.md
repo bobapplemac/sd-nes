@@ -37,3 +37,14 @@ The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assess
 ## Repository layout
 
 Specifications, research, validation and planning documents live under `docs/`. Portable library source lives under `src/` and automated tests under `tests/`.
+
+## Build and test
+
+Install the .NET SDK feature band specified in `global.json`. Run these commands from the repository root.
+
+```text
+dotnet build SD-NES.slnx
+dotnet test SD-NES.slnx
+```
+
+The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requires no cartridge image files.

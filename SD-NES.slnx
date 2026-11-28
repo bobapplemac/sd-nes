@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/SDNES.Core/SDNES.Core.csproj" />
+  <Project Path="tests/SDNES.Core.Tests/SDNES.Core.Tests.csproj" />
+</Solution>

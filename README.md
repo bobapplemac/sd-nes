@@ -55,6 +55,8 @@ Open the graphical game window on Windows with `dotnet run -c Release --project 
 
 Player 1 uses the arrow keys, **Z** for A, **X** for B, **Enter** for Start, and **Right Shift** for Select. The desktop build uses Windows audio. Playback reflects the pace of the simulation and can be intermittent when simulation runs below the original console rate. Commercial images are optional local files.
 
+Choose **Workbench…** to open the front panel, hardware explorer, physical memory inspector, and logic analyzer for the running or paused machine. Use the front panel controls to step the same machine. Close the workbench to return to the game window.
+
 ## Local CLI publish
 
 Create a framework-dependent CLI build and include the project's MIT license. The destination machine needs the .NET 10 runtime.

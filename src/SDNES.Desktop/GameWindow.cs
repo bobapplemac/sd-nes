@@ -32,6 +32,12 @@ internal sealed class GameWindow : Window
     private readonly Button stepEdge;
     private readonly Button stepCpu;
     private readonly Button stepDot;
+    private readonly ComboBox speed = new()
+    {
+        ItemsSource = new[] { "Uncapped", "1M edges/s", "1,000 edges/s", "1 edge/s", "Custom pacing" },
+        SelectedIndex = 0
+    };
+    private WorkbenchWindow? workbench;
     private WriteableBitmap? bitmap;
     private ObservationReader<VideoEvent>? video;
     private VideoFrameAssembler? frameAssembler;
@@ -39,6 +45,7 @@ internal sealed class GameWindow : Window
     private WindowsAudioOutput? windowsAudio;
     private GameControllerInput? controller;
     private long submittedAudioSamples;
+    private bool showingPacing;
     private bool closed;
 
     public GameWindow(string? initialImage)
@@ -57,13 +64,19 @@ internal sealed class GameWindow : Window
         stepDot = MakeButton("Step PPU", () => machine.StepPpuDot());
         load.Click += PickCartridge;
 
-        var speed = new ComboBox { ItemsSource = new[] { "Uncapped", "1M edges/s", "1,000 edges/s", "1 edge/s" }, SelectedIndex = 0 };
-        speed.SelectionChanged += (_, _) => ApplyControl(() => machine.SetPacing(speed.SelectedIndex switch
+        speed.SelectionChanged += (_, _) =>
         {
-            1 => 1_000_000, 2 => 1_000, 3 => 1, _ => null
-        }));
+            if (!showingPacing && speed.SelectedIndex is >= 0 and < 4)
+            {
+                ApplyControl(() => machine.SetPacing(speed.SelectedIndex switch
+                {
+                    1 => 1_000_000, 2 => 1_000, 3 => 1, _ => null
+                }));
+            }
+        };
         var toolbar = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        foreach (Control control in new Control[] { load, power, run, reset, stepEdge, stepCpu, stepDot, speed })
+        foreach (Control control in new Control[] { load, power, run, reset, stepEdge, stepCpu, stepDot, speed,
+                     MakeButton("Workbench…", OpenWorkbench) })
             toolbar.Children.Add(control);
 
         RenderOptions.SetBitmapInterpolationMode(display, BitmapInterpolationMode.None);
@@ -103,6 +116,7 @@ internal sealed class GameWindow : Window
         {
             closed = true;
             refresh.Stop();
+            workbench?.Close();
             ClosePresentation();
             machine.Dispose();
         };
@@ -114,6 +128,19 @@ internal sealed class GameWindow : Window
         var button = new Button { Content = label };
         button.Click += (_, _) => ApplyControl(action);
         return button;
+    }
+
+    private void OpenWorkbench()
+    {
+        if (workbench is not null)
+        {
+            workbench.Activate();
+            return;
+        }
+
+        workbench = new WorkbenchWindow(machine, TogglePower, ToggleRun);
+        workbench.Closed += (_, _) => workbench = null;
+        workbench.Show(this);
     }
 
     private async void PickCartridge(object? sender, RoutedEventArgs args)
@@ -269,10 +296,17 @@ internal sealed class GameWindow : Window
         run.Content = running ? "Pause" : "Run";
         reset.IsEnabled = paused || running;
         stepEdge.IsEnabled = stepCpu.IsEnabled = stepDot.IsEnabled = paused;
+        showingPacing = true;
+        speed.SelectedIndex = snapshot.TargetMasterEdgesPerSecond switch
+        {
+            null => 0, 1_000_000 => 1, 1_000 => 2, 1 => 3, _ => 4
+        };
+        showingPacing = false;
         machineStatus.Text = state.Fault is MachineFault fault
             ? $"Fault at edge {fault.AttemptedEdge:N0} · {fault.Access} · address {fault.Address:X4} · known mask {fault.KnownMask:X2}"
             : $"{state.PowerState} · Edge {state.Edge:N0} · CPU phase {state.CpuCyclePhase} · PPU {state.Scanline}:{state.Dot}"
-                + (state.ResetAsserted ? " · Reset asserted" : "");
+                + (state.ResetAsserted ? " · Reset asserted" : "")
+                + (snapshot.TargetMasterEdgesPerSecond is double rate ? $" · Target {rate:N0} edges/s" : "");
     }
 
     private void ApplyControl(Action action)
@@ -296,8 +330,7 @@ internal sealed class GameWindow : Window
             return;
         if (heldKeys.Add(args.Key))
         {
-            ApplyControl(() => controller.SetButton(button, pressed: true));
-            ShowHeldButtons();
+            ApplyControl(() => ShowControllerInput(controller.SetButton(button, pressed: true), $"{button} pressed"));
         }
         args.Handled = true;
     }
@@ -306,8 +339,8 @@ internal sealed class GameWindow : Window
     {
         if (controller is not null && heldKeys.Remove(args.Key))
         {
-            ApplyControl(() => controller.SetButton(ButtonForKey(args.Key), pressed: false));
-            ShowHeldButtons();
+            ControllerButtons button = ButtonForKey(args.Key);
+            ApplyControl(() => ShowControllerInput(controller.SetButton(button, pressed: false), $"{button} released"));
             args.Handled = true;
         }
     }
@@ -317,15 +350,14 @@ internal sealed class GameWindow : Window
         if (!closed && controller is not null && heldKeys.Count != 0)
         {
             heldKeys.Clear();
-            ApplyControl(() => controller.ReleaseAll());
-            ShowHeldButtons();
+            ApplyControl(() => ShowControllerInput(controller.ReleaseAll(), "Released all"));
         }
     }
 
     private void ClosePresentation()
     {
         heldKeys.Clear();
-        ShowHeldButtons();
+        controllerStatus.Text = "Player 1 · No buttons held";
         controller = null;
         video?.Dispose();
         video = null;
@@ -342,11 +374,10 @@ internal sealed class GameWindow : Window
         bitmap = null;
     }
 
-    private void ShowHeldButtons()
+    private void ShowControllerInput(ScheduledInput input, string transition)
     {
-        controllerStatus.Text = heldKeys.Count == 0
-            ? "Player 1 · No buttons held"
-            : $"Player 1 · {string.Join(", ", heldKeys.Select(ButtonForKey))}";
+        string held = input.Buttons == ControllerButtons.None ? "No buttons held" : input.Buttons.ToString();
+        controllerStatus.Text = $"Player 1 · {held} · {transition} queued for edge {input.TargetEdge:N0}";
     }
 
     private void ClearDeviceAudio()

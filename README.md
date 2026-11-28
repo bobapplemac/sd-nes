@@ -2,9 +2,9 @@
 
 *Software-Defined Nintendo Entertainment System — Hardware defined in software.*
 
-**Revision 0.3 follow-up · 2026-11-27 · Provisional G0 authorized**
+**Working development preview**
 
-A reference implementation of the NES as an idealized digital hardware system, constructed from independently modeled components in readable C#. Registers, functional units, signals, buses, and clocks are inspectable through the library.
+A readable, clock-stepped simulation of the North American NTSC NES-001. The motherboard connects independently modeled chips through shared digital signals and buses. Chips own their registers, clock division, and hardware operations. The portable library exposes the resulting digital state and timing for inspection.
 
 The human-readable C# source is a primary deliverable, at least as important as the compiled executable. It serves as a living technical reference that readers can learn from by reading the code alone.
 
@@ -13,7 +13,7 @@ The human-readable C# source is a primary deliverable, at least as important as 
 ## Start here
 
 1. [Project charter](docs/Project/Charter.md) — enduring intent and priorities.
-2. [Agent instructions](AGENTS.md) — handoff rules; planning only until approval.
+2. [Agent instructions](AGENTS.md) — repository and development rules.
 3. [Master specification index](docs/Planning/SpecificationIndex.md) — required design coverage, owners and dependencies.
 4. [Architecture baseline](docs/Architecture/SystemArchitecture.md) — proposed software and hardware boundaries.
 5. [Execution semantics](docs/Architecture/ExecutionAndSignals.md) — clock, signals, determinism and unresolved decisions.
@@ -23,9 +23,17 @@ The human-readable C# source is a primary deliverable, at least as important as 
 9. [Frontend contracts](docs/Frontends/FrontendPlan.md) — instruments and game interface.
 10. [Roadmap and gates](docs/Planning/Roadmap.md), [planning work packages](docs/Planning/PlanningBacklog.md), [decision register](docs/Planning/Decisions.md).
 
-## Status
+## What works today
 
-The provisional G0 assessment authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated validation. The Windows-first game window and workbench are available for owner evaluation, and both local NROM titles rendered. Toolkit confirmation, final acceptance of major hardware source and release approval remain with the project owner. [G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) · [Release review](docs/Planning/OwnerReview.md#release-review)
+- The modeled NES-CPU-07 board includes the RP2A03G CPU and APU, RP2C02G-0 PPU, motherboard memory, two standard controller ports, and NROM-128 and NROM-256 cartridges with fixed horizontal or vertical mirroring.
+- The Windows-first Avalonia game window displays video, accepts controller input, and offers clock controls, palette selection, offline WAV capture, and measured throughput. The workbench shows signals, waveforms, and physical memory. The CLI supports repeatable headless experiments.
+- In owner demonstrations, Donkey Kong and Super Mario Bros. reached their title screens. Super Mario Bros. ran into World 1-1 with controller input, scrolling, and sprite/background rendering. The owner listened to a local WAV recording and reported that the music and sound effects sounded as expected. [Owner integration record](docs/Planning/OwnerReview.md#owner-integration-demonstration)
+
+## Preview limits
+
+The owner observed about **0.7–1.0 generated frames per second** with the game window running uncapped and recording WAV on a Ryzen system. That was about **1.15–1.5% of native speed**. Expect slow execution and intermittent live audio. Use offline WAV recording for playback at the intended speed. This baseline models each master-clock transition for observability and has no real-time performance target.
+
+Supported cartridge hardware is NROM. MMC1, 10NES authentication, the expansion port, and analog electrical behavior are outside the current implementation boundary. Some immediate OAM effects and an exact sprite pre-render transition still have qualified limitations. This source publication is a development preview. Component-level owner source acceptance, full reference conformance, and formal release approval remain open. [Scope and limitations](docs/Project/Charter.md#scope) · [Release review](docs/Planning/OwnerReview.md#release-review)
 
 ## Document conventions
 

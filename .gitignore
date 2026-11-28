@@ -22,6 +22,10 @@ coverage/
 *.coverage
 *.coveragexml
 BenchmarkDotNet.Artifacts/
+*.etl
+*.nettrace
+*.speedscope.json
+*.diagsession
 
 # Local configuration and secrets
 .env
@@ -35,6 +39,7 @@ BenchmarkDotNet.Artifacts/
 *.unif
 *.sav
 *.vcd
+*.wav
 /local/
 
 # OS files

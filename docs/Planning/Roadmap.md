@@ -20,7 +20,7 @@ M09 PPU timing/registers/rendering. M10 APU digital channels/frame counter. M11 
 ## Phase 4 — Interfaces and release
 M13 Game frontend (no speed requirement). M14 Independent front panel, logic analyzer, explorer and memory inspector. M15 Combined workbench and release review. Diagnostics/CLI needed for earlier validation may be implemented earlier under approved contracts. Gate G4: initial canonical reference release, documentation, tests, and the Donkey Kong and Super Mario Bros. demonstrations.
 
-The implementation has reached release qualification. See the [owner review queue](OwnerReview.md#release-review) for current evidence, limitations and decisions at G1–G4.
+The owner authorized publishing development progress as a working preview and approved performance characterization of the published baseline. Profiling and an optional Native AOT experiment may inform a later review. Substantive optimization and alternate execution paths require further approval. See the [owner review queue](OwnerReview.md#release-review) for the outstanding G1–G4 decisions.
 
 Implementation gates assess the implemented behavior, verification results and applicable VAL-012 source review for their milestones. Full reference conformance requires verification of all applicable mandatory requirements. The owner may approve an experimental or incomplete release with documented limitations and qualified claims. [Validation and release rules](../Validation/ValidationStrategy.md#release-rules)
 

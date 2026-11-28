@@ -163,6 +163,11 @@ The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a0
 | 95,099,440–109,799,440, DMC regression retests | Basic DMC, DMC Playback Rate, Explicit DMA Abort and DMC + OAM DMA each returned `$01` in isolated runs. Implicit DMA Abort returned `$09`, the expected early variant. |
 | 224,759,440, PPU timing page | Vblank beginning returned `$01`. Vblank end was still `$03`. Remaining cases on that page were unrun. |
 | 310,639,440, Vblank end retest | Returned `$01` in the isolated run. The seven sampled flags matched `01 01 01 01 00 00 00`. |
+| 68,579,440, isolated NMI Control | Returned `$01` at physical WRAM $0452. The fixture exercises `$2000` enable changes during vblank and CPU polling around `STA` and `INC`. |
+| 236,519,440, isolated NMI Timing | Returned `$01` at physical WRAM $0453. The ten handler samples at $0050–$0059 were `03 02 02 02 02 02 02 01 01 01`, matching the fixture's primary alignment key. |
+| 334,459,440, isolated NMI Suppression | Returned `$01` at physical WRAM $0454. The ten packed status and handler samples were `00 02 02 02 00 01 01 03 03 03`. All scored positions match the fixture. |
+| 312,399,440, isolated NMI at Vblank end | Returned `$06` at physical WRAM $0455. Both seven-byte handler-count groups at $0050 and $0060 were zero. The fixture expects `01 01 01 00 00 00 00` for each group. |
+| 225,339,440, isolated NMI disabled at Vblank | Returned `$06` at physical WRAM $0456. The seven samples were `00 01 01 01 01 01 01`. The fixture requires zero for the second and third samples and leaves the fourth unscored. |
 
 The four- and five-step cases observe pulse length through timed $4015 reads. The [directed APU tests](../../tests/SDNES.Core.Tests/Hardware/Apu/AudioProcessingUnitTests.cs) also check the triangle linear and length counters immediately before and at every scheduled quarter-frame clock, through wrap and into the next sequence. They exercise the two frame modes independently of external bus overlap.
 
@@ -184,6 +189,17 @@ D32 covers the ROM case separately. AccuracyCoin checks the data seen by the res
 The recommended D32 change gives the controller contribution precedence on the CPU-facing retained D0–D4 only for a completed ROM DMA/controller overlap. Leave the existing resolved DMA sample and conflict mask in place. This models the observed CPU result while keeping the prior DMC assumption explicit. A single controller-priority resolved sample for both consumers is another deterministic option. RustyNES implements that option in the inspected v3.7.1 workspace, whereas the pinned Mesen 2.1.1 merge gives low dominance where both sources drive. The implementation comparison supplies no independent DMC hardware result. Use the two-case fixture to verify the CPU retention change and the intentionally preserved DMC delta if approved. [AccuracyCoin DMC conflict fixture](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm) · [RustyNES DMA read, main inspected 2026-11-27](https://github.com/doublegate/RustyNES/blob/main/crates/rustynes-core/src/bus.rs#L3424-L3454) · [Mesen 2.1.1 DMA reads](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L420-L482)
 
 These menu runs cold-booted for 28,589,440 master edges before input. Controller 1 taps were held for 1,470,000 edges and released for 1,470,000 edges between navigation taps. A run-all pass used Start on the initial header. Page runs moved left to the intended page and pressed A. Individual retests also moved down to their named test before pressing A. The test records all used offset 0.
+
+### NMI at vblank boundaries
+
+The isolated **NMI disabled at Vblank** run returned `$06` (error 1) at offset 0. A repeat through the normal CLI captured 270 changes with zero drops. The second and third iterations had vblank set and `/NMI` fall on the same settled edge. The following CPU cycle boundary sampled the low pin before the PPUCTRL write cleared D7 and released `/NMI` on that edge. Both interrupts reached the fixture's `INY` handler. The fixture expects no interrupt in either iteration. [Pinned assembly and expected results](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L7062-L7102)
+
+| Fixture sample | Vblank set and /NMI asserted | PPUCTRL write and /NMI release | Pulse width in master transitions | Observed / expected handler count |
+|---:|---:|---:|---:|---|
+| 2 | 104,293,960 | 104,293,968 | 8 | 1 / 0 |
+| 3 | 120,018,152 | 120,018,168 | 16 | 1 / 0 |
+
+D35 tracks the open timing discrepancy. The pin trace explains how the current closing-edge capture accepts both pulses. It does not identify which boundary differs from the physical console. Compare a `$2000` change near vblank, a `$2002` read near vblank, and a normal sustained NMI before changing write visibility, pin timing or the CPU sample point. Mesen 2.1.1 advances its PPU by different intervals for CPU reads and writes before sampling the interrupt input. This gives a comparison for relative timing. Its scheduler's phases are specific to that implementation. [RP2A03G capture contract](../Hardware/Rp2A03Plan.md#halt-and-reset-boundaries) · [Mesen 2.1.1 cycle boundaries](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L275-L301)
 
 ### PPU rendering qualification
 

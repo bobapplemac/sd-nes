@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I05 are provisionally validated. The standard suite passed 28 tests on SDK 10.0.401, including 524,288 arithmetic inputs across ADC/SBC, carry and decimal-flag settings. Continue with I06.
+I01 is complete. I02–I06 are provisionally validated. The standard suite passed 38 tests on SDK 10.0.401, including official opcode counts and directed bus traces. Continue with I07.
 
 ## Foundation and hardware
 

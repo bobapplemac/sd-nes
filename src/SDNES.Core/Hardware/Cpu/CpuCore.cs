@@ -1,7 +1,7 @@
 namespace SDNES.Hardware.Cpu;
 
 // The 6502-compatible core inside the RP2A03G owns registers and the binary data path.
-internal sealed class CpuCore
+internal sealed partial class CpuCore
 {
     private const byte StackBreakBit = 0x10;
     private const byte StackAlwaysSetBit = 0x20;

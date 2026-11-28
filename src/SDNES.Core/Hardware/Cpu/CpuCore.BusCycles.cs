@@ -60,6 +60,17 @@ internal sealed partial class CpuCore
     public byte BusWriteData { get; private set; }
     public bool OpcodeFetchPending => busCycle == BusCycle.FetchOpcode;
 
+    // The address under construction can differ from the address prepared for the next bus cycle.
+    public ushort? ComputedEffectiveAddress => busCycle switch
+    {
+        BusCycle.ReadTentativeIndexedAddress or BusCycle.ReadOperand or BusCycle.WriteOriginalOperand
+            or BusCycle.WriteResult or BusCycle.ReadBranchNextAddress or BusCycle.ReadBranchAcrossPage => effectiveAddress,
+        _ => null
+    };
+
+    public byte? ReadModifyWriteOriginalOperand => busCycle == BusCycle.WriteOriginalOperand
+        || (busCycle == BusCycle.WriteResult && ModifiesMemory) ? originalMemoryByte : null;
+
     public void HoldReadCycle()
     {
         if (busCycle == BusCycle.ReadTentativeIndexedAddress)

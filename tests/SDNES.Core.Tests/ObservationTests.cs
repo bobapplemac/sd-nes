@@ -8,6 +8,69 @@ namespace SDNES.Core.Tests;
 public sealed class ObservationTests
 {
     [TestMethod]
+    public void IndexedReadAndModifyExposeComputedAddressSeparatelyFromPreparedBusCycles()
+    {
+        using var machine = StartMachine(
+        [
+            0xA2, 0x01,                          // LDX #$01
+            0xA9, 0x11, 0x8D, 0x00, 0x02,        // Wrong-page byte at $0200.
+            0xA9, 0x7F, 0x8D, 0x00, 0x03,        // Operand at corrected address $0300.
+            0x18,                                // CLC
+            0x7D, 0xFF, 0x02,                    // ADC $02FF,X
+            0xFE, 0xFF, 0x02,                    // INC $02FF,X
+            0x4C, 0x13, 0x80
+        ]);
+        const string coreAddress = "Rp2A03G.CoreBusAddress";
+        const string effective = "Rp2A03G.CoreComputedEffectiveAddress";
+        const string operand = "Rp2A03G.CoreReadModifyWriteOriginalOperand";
+        const string writeData = "Rp2A03G.CorePreparedWriteData";
+        const string opcodeFetch = "Rp2A03G.CoreOpcodeFetchPending";
+        const string accumulator = "Rp2A03G.A";
+        const string status = "Rp2A03G.P";
+        const string boardAddress = "Board.CpuAddress";
+        const string boardData = "Board.CpuData";
+        using var trace = machine.CreateTraceCapture([coreAddress, effective, operand, writeData, opcodeFetch,
+            accumulator, status, boardAddress, boardData], 512);
+        Assert.IsNull(machine.StepEdges(1_200).Fault);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+
+        TraceRecord[] tentativeReads = batch.Records.Where(record => record.SignalId == coreAddress
+            && record.Reading.Value == 0x0200 && At(effective, record.Edge).Value == 0x0300).ToArray();
+        Assert.HasCount(2, tentativeReads);
+        foreach (TraceRecord tentative in tentativeReads)
+        {
+            Assert.AreEqual(new SignalReading(0x0300, 0, 0xFFFF, 0), At(effective, tentative.Edge));
+            Assert.AreEqual(0x0200U, At(boardAddress, tentative.Edge).Value);
+            Assert.AreEqual(new SignalReading(0x11, 0xFF, 0xFF, 0), At(boardData, tentative.Edge + 20));
+            Assert.AreEqual(0x0300U, At(coreAddress, tentative.Edge + 24).Value);
+            Assert.AreEqual(0x0300U, At(boardAddress, tentative.Edge + 24).Value);
+        }
+
+        TraceRecord sum = batch.Records.Single(record => record.SignalId == accumulator && record.Reading.Value == 0xFE);
+        Assert.AreEqual(tentativeReads[0].Edge + 48, sum.Edge);
+        Assert.AreEqual(0xC0U, At(status, sum.Edge).Value & 0xC3);
+        Assert.AreEqual(1U, At(opcodeFetch, sum.Edge).Value);
+        Assert.AreEqual(default, At(effective, sum.Edge));
+
+        TraceRecord originalWrite = batch.Records.Single(record => record.SignalId == operand && record.Reading.KnownMask != 0);
+        TraceRecord resultWrite = batch.Records.Single(record => record.SignalId == writeData && record.Reading.Value == 0x80);
+        Assert.AreEqual(tentativeReads[1].Edge + 48, originalWrite.Edge);
+        Assert.AreEqual(originalWrite.Edge + 24, resultWrite.Edge);
+        Assert.AreEqual(new SignalReading(0x7F, 0, 0xFF, 0), At(operand, resultWrite.Edge));
+        Assert.AreEqual(new SignalReading(0x7F, 0, 0xFF, 0), At(writeData, originalWrite.Edge));
+        Assert.AreEqual(new SignalReading(0x80, 0, 0xFF, 0), At(writeData, resultWrite.Edge));
+        Assert.AreEqual(new SignalReading(0x7F, 0xFF, 0xFF, 0), At(boardData, originalWrite.Edge + 12));
+        Assert.AreEqual(new SignalReading(0x80, 0xFF, 0xFF, 0), At(boardData, resultWrite.Edge + 12));
+        Assert.AreEqual(default, At(operand, resultWrite.Edge + 24));
+        Assert.AreEqual(default, At(writeData, resultWrite.Edge + 24));
+        Assert.AreEqual((byte)0x80, machine.InspectPhysicalMemory(MemoryRegion.Wram, 0x0300, 1).Bytes.Single());
+
+        SignalReading At(string signalId, ulong edge) => batch.Records.Last(record =>
+            record.SignalId == signalId && record.Edge <= edge).Reading;
+    }
+
+    [TestMethod]
     public void PhysicalReadsDuringActiveRenderingLeaveTheLaterTraceUnchanged()
     {
         using var observed = new NesMachine();

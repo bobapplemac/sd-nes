@@ -51,6 +51,15 @@ internal static class SignalCatalog
         Counter("Rp2A03G.DmcDummyReadPending", 1, board => board.Cpu.DmcDummyReadPending ? 1U : 0U),
         Counter("Rp2A03G.DmcSampleGetPending", 1, board => board.Cpu.DmcSampleGetPending ? 1U : 0U),
         Counter("Rp2A03G.CoreBusAddress", 16, board => board.Cpu.Core.BusAddress),
+        Counter("Rp2A03G.CoreOpcodeFetchPending", 1, board => board.Cpu.Core.OpcodeFetchPending ? 1U : 0U),
+        new(new SignalDescription("Rp2A03G.CoreComputedEffectiveAddress", 16, SignalKind.RegisterOrCounter, false),
+            board => board.Cpu.Core.ComputedEffectiveAddress is ushort address
+                ? new SignalReading(address, 0, 0xFFFF, 0) : default),
+        new(new SignalDescription("Rp2A03G.CorePreparedWriteData", 8, SignalKind.RegisterOrCounter, false),
+            board => !board.Cpu.Core.BusRead ? new SignalReading(board.Cpu.Core.BusWriteData, 0, 0xFF, 0) : default),
+        new(new SignalDescription("Rp2A03G.CoreReadModifyWriteOriginalOperand", 8, SignalKind.RegisterOrCounter, false),
+            board => board.Cpu.Core.ReadModifyWriteOriginalOperand is byte operand
+                ? new SignalReading(operand, 0, 0xFF, 0) : default),
         Counter("Rp2A03G.InternalReadAddress", 16, board => board.Cpu.InternalReadAddress),
         Counter("Rp2A03G.InternalRetainedData", 8, board => board.Cpu.InternalRetainedData),
         Counter("Rp2A03G.A", 8, board => board.Cpu.Core.A),

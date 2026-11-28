@@ -24,6 +24,12 @@ public sealed class LogicAnalyzerCapture : IDisposable
 
     public LogicAnalyzerCapture(NesMachine machine, IReadOnlyList<LogicAnalyzerLane> selection,
         int recordCapacity, int segmentsPerLane, TraceTrigger? trigger = null)
+        : this(machine, selection, recordCapacity, segmentsPerLane, trigger, previous: null)
+    {
+    }
+
+    public LogicAnalyzerCapture(NesMachine machine, IReadOnlyList<LogicAnalyzerLane> selection,
+        int recordCapacity, int segmentsPerLane, TraceTrigger? trigger, LogicAnalyzerCapture? previous)
     {
         ArgumentNullException.ThrowIfNull(machine);
         ArgumentNullException.ThrowIfNull(selection);
@@ -47,7 +53,10 @@ public sealed class LogicAnalyzerCapture : IDisposable
             lanes[index] = new LaneHistory(new DigitalWaveformLane(signal, lane.Bit, waitsForTrigger: trigger is not null));
             selectedSignals.Add(signal.Id);
         }
-        capture = machine.CreateTraceCapture(selectedSignals.Distinct(StringComparer.Ordinal).ToArray(), recordCapacity, trigger);
+        string[] signalIds = selectedSignals.Distinct(StringComparer.Ordinal).ToArray();
+        capture = previous is null
+            ? machine.CreateTraceCapture(signalIds, recordCapacity, trigger)
+            : machine.ReplaceTraceCapture(previous.capture, signalIds, recordCapacity, trigger);
     }
 
     public LogicAnalyzerReadout ReadAvailable()

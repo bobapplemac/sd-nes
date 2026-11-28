@@ -89,9 +89,7 @@ internal sealed class TraceInstrument : StackPanel, IDisposable
                     ParseHex(triggerMask, "mask"), ParseHex(triggerValue, "value")),
                 _ => null
             };
-            var nextCapture = new LogicAnalyzerCapture(machine, lanes, recordCapacity: 4096, segmentsPerLane: 512, trigger);
-            capture?.Dispose();
-            capture = nextCapture;
+            capture = new LogicAnalyzerCapture(machine, lanes, recordCapacity: 4096, segmentsPerLane: 512, trigger, capture);
             export.IsEnabled = true;
             message.Text = "";
             ReadCapture();

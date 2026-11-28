@@ -205,6 +205,41 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    public void FaultDuringHeldPpuAddressPhasePreservesUnreadSignals(int offset)
+    {
+        using var machine = new NesMachine(ppuStartupOffset: offset);
+        var prg = new byte[16_384];
+        byte[] program = [0xA9, 0x00, 0x8D, 0x07, 0x20, 0x4C, 0x05, 0x80]; // Store through PPUDATA, then loop.
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        machine.InsertCartridge(NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8_192]));
+        machine.PowerOn();
+
+        Motherboard board = ReadFixtureBoard(machine);
+        MachineState settled = machine.StepEdges(1);
+        while (settled.Edge < 1_000 && (!board.PpuAle.Value || !board.PpuReadN.Value || board.Ppu.DotPhase != 0
+            || board.Cpu.CpuCyclePhase == 23))
+            settled = machine.StepEdges(1);
+        Assert.IsTrue(settled.Edge < 1_000);
+        // No reader is attached. This oracle is drawn directly from the last successful board state.
+        var expected = new SignalReading[SignalCatalog.Descriptions.Count];
+        SignalCatalog.SampleSettledSignals(board, expected);
+        DataBusDriver unknownDrive = board.PpuAddressData.ConnectDriver();
+        unknownDrive.DriveWithKnownMask(0, byte.MaxValue, 0);
+
+        MachineState failed = machine.StepEdges(1);
+        Assert.AreEqual(settled.Edge, failed.Edge);
+        Assert.AreEqual(new MachineFault(settled.SessionId, settled.Edge + 1, "U2 PPU low address", null, 0), failed.Fault);
+        Assert.AreNotEqual(settled.MasterClock, board.Oscillator.Clock.Value);
+        MachineSnapshot faultSnapshot = machine.GetSnapshot();
+        CollectionAssert.AreEqual(expected, faultSnapshot.Signals.Values.ToArray());
+    }
+
+    [TestMethod]
     public void DisposedMachineRejectsNewCommands()
     {
         var machine = new NesMachine();

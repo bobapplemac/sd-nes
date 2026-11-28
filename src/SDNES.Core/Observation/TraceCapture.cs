@@ -20,6 +20,7 @@ public readonly record struct TraceRecord(ulong Edge, string SignalId, TraceReco
 
 public sealed class TraceCapture : IDisposable
 {
+    private readonly NesMachine machine;
     private readonly ObservationReader<TraceRecord> records;
     private readonly int[] signalIndices;
     private readonly SignalReading[] previousReadings;
@@ -30,10 +31,11 @@ public sealed class TraceCapture : IDisposable
     private bool triggered;
 
     internal TraceCapture(
-        Guid sessionId, ulong edge, ReferenceConfiguration configuration,
+        NesMachine machine, Guid sessionId, ulong edge, ReferenceConfiguration configuration,
         int[] signalIndices, int capacity, TraceTrigger? trigger,
-        ReadOnlySpan<SignalReading> initialReadings)
+        SettledSignalReadings readings)
     {
+        this.machine = machine;
         SessionId = sessionId;
         Configuration = configuration;
         records = new ObservationReader<TraceRecord>(capacity);
@@ -52,14 +54,14 @@ public sealed class TraceCapture : IDisposable
                 || (trigger.Kind != TraceTriggerKind.MaskedEquals && !System.Numerics.BitOperations.IsPow2(trigger.Mask)))
                 throw new ArgumentException("Use a valid signal mask and one bit for a rising or falling trigger.", nameof(trigger));
 
-            previousTriggerReading = initialReadings[triggerSignalIndex];
+            previousTriggerReading = readings.Read(triggerSignalIndex);
         }
         else
         {
             triggered = true;
         }
 
-        PublishSelected(edge, initialReadings, TraceRecordKind.Initial);
+        PublishSelected(edge, readings, TraceRecordKind.Initial);
     }
 
     public Guid SessionId { get; }
@@ -68,13 +70,13 @@ public sealed class TraceCapture : IDisposable
         Array.AsReadOnly(signalIndices.Select(index => SignalCatalog.Descriptions[index]).ToArray());
     public string TimestampConvention => "Settled master transitions";
 
-    internal bool Closed => records.Closed;
+    internal bool BelongsTo(NesMachine owner) => ReferenceEquals(owner, machine);
 
-    internal void ObserveEdge(ulong edge, ReadOnlySpan<SignalReading> readings)
+    internal void ObserveEdge(ulong edge, SettledSignalReadings readings)
     {
         if (!triggered)
         {
-            SignalReading triggerReading = readings[triggerSignalIndex];
+            SignalReading triggerReading = readings.Read(triggerSignalIndex);
             triggered = TriggerMatches(trigger!, previousTriggerReading, triggerReading);
             previousTriggerReading = triggerReading;
             if (triggered)
@@ -86,15 +88,21 @@ public sealed class TraceCapture : IDisposable
     }
 
     public ObservationBatch<TraceRecord> ReadAvailable() => records.ReadAvailable();
-    public void Dispose() => records.Dispose();
+    public void Dispose()
+    {
+        if (!records.Closed)
+            machine.DetachTrace(this);
+    }
 
-    private void PublishSelected(ulong edge, ReadOnlySpan<SignalReading> readings, TraceRecordKind kind)
+    internal void CloseAtEdge(ulong edge) => records.CloseAtEdge(edge);
+
+    private void PublishSelected(ulong edge, SettledSignalReadings readings, TraceRecordKind kind)
     {
         int recorded = 0;
         for (int selected = 0; selected < signalIndices.Length; selected++)
         {
             int index = signalIndices[selected];
-            SignalReading reading = readings[index];
+            SignalReading reading = readings.Read(index);
             if (kind != TraceRecordKind.Change || previousReadings[selected] != reading)
                 recordsAtThisEdge[recorded++] = new TraceRecord(edge, SignalCatalog.Descriptions[index].Id, kind, reading);
             previousReadings[selected] = reading;

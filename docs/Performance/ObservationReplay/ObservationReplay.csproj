@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SourceRoot Condition="'$(SourceRoot)' == ''">../../..</SourceRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Headless/BenchmarkFixture.cs" Link="BenchmarkFixture.cs" />
+    <ProjectReference Include="$(SourceRoot)/src/SDNES.Presentation/SDNES.Presentation.csproj" />
+  </ItemGroup>
+</Project>

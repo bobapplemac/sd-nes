@@ -7,6 +7,64 @@ namespace SDNES.Core.Tests.Frontend;
 public sealed class WorkbenchObservationTests
 {
     [TestMethod]
+    public async Task AttachingReplacingAndRearmingWhileRunningPreservesTheHardwareReplay()
+    {
+        using NesMachine observed = FrontendFixtureMachine.StartDmcLevelWrites();
+        using NesMachine control = FrontendFixtureMachine.StartDmcLevelWrites();
+        using var observedAudio = observed.OpenAudioReader(128);
+        using var controlAudio = control.OpenAudioReader(128);
+        const string MasterClock = "Board.MasterClock";
+        const string ResetN = "Board.ResetN";
+        observed.SetPacing(20_000);
+        observed.Start();
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, 1_000);
+
+        using TraceCapture first = observed.CreateTraceCapture([MasterClock, "Board.CpuData"], 16_384);
+        using TraceCapture overlapping = observed.CreateTraceCapture([MasterClock], 16_384);
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, observed.GetState().Edge + 100);
+        using TraceCapture armed = observed.ReplaceTraceCapture(first, [MasterClock], 16_384,
+            new TraceTrigger(ResetN, TraceTriggerKind.Falling, 1));
+        ObservationBatch<TraceRecord> firstBatch = first.ReadAvailable();
+        Assert.IsTrue(firstBatch.Closed);
+        ulong boundary = firstBatch.FinalEdge!.Value;
+        Assert.IsTrue(firstBatch.Records.All(record => record.Edge <= boundary));
+
+        // The hidden trigger starts tracking at replacement. Its initial value is not an exported lane.
+        ulong resetTarget = observed.GetState().Edge + 2_000;
+        observed.QueueReset(resetTarget);
+        control.QueueReset(resetTarget);
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, resetTarget + 100);
+        armed.Dispose();
+        ObservationBatch<TraceRecord> triggered = armed.ReadAvailable();
+        Assert.IsTrue(triggered.Closed);
+        Assert.AreEqual(0UL, triggered.DroppedCount);
+        TraceRecord initial = triggered.Records.First();
+        Assert.AreEqual(boundary, initial.Edge);
+        Assert.AreEqual(TraceRecordKind.Initial, initial.Kind);
+        Assert.IsTrue(triggered.Records.Single(record => record.Kind == TraceRecordKind.Trigger).Edge >= resetTarget);
+
+        ulong detachedEdge = triggered.FinalEdge!.Value;
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, detachedEdge + 80);
+        Assert.HasCount(0, armed.ReadAvailable().Records);
+        using TraceCapture rearmed = observed.CreateTraceCapture([MasterClock], 16);
+        TraceRecord newInitial = rearmed.ReadAvailable().Records.First();
+        Assert.IsTrue(newInitial.Edge > detachedEdge);
+        rearmed.Dispose();
+        observed.Pause();
+        MachineSnapshot actual = observed.GetSnapshot();
+        control.StepEdges(checked((int)actual.State.Edge));
+        MachineSnapshot expected = control.GetSnapshot();
+        Assert.AreEqual(expected.State with { SessionId = actual.State.SessionId }, actual.State);
+        CollectionAssert.AreEqual(expected.Signals.ToArray(), actual.Signals.ToArray());
+        CollectionAssert.AreEqual(controlAudio.ReadAvailable().Records.Select(level => level with { SessionId = actual.State.SessionId }).ToArray(),
+            observedAudio.ReadAvailable().Records.ToArray());
+
+        var sameClock = overlapping.ReadAvailable().Records.ToDictionary(record => record.Edge, record => record.Reading);
+        foreach (TraceRecord sample in triggered.Records)
+            Assert.AreEqual(sameClock[sample.Edge], sample.Reading);
+    }
+
+    [TestMethod]
     public async Task DetachingReadersDuringPacedRenderingLeavesOtherViewsAndHardwareUnchanged()
     {
         using var observed = new NesMachine();

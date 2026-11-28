@@ -2,13 +2,17 @@ using System.Collections.ObjectModel;
 using SDNES.Cartridges;
 using SDNES.Hardware;
 using SDNES.Hardware.Apu;
+using SDNES.Hardware.Cpu;
 using SDNES.Observation;
 
 namespace SDNES;
 
 public sealed partial class NesMachine
 {
-    private readonly SignalReading[] settledSignals = new SignalReading[SignalCatalog.Descriptions.Count];
+    private readonly SignalReading[] faultSignalCheckpoint = new SignalReading[SignalCatalog.Descriptions.Count];
+    private readonly SignalReading[] acquiredSignals = new SignalReading[SignalCatalog.Descriptions.Count];
+    private readonly ulong?[] signalAcquiredAtEdge = new ulong?[SignalCatalog.Descriptions.Count];
+    private ulong? checkpointEdge;
     private readonly List<TraceCapture> traces = [];
     private readonly List<ObservationReader<VideoEvent>> videoReaders = [];
     private readonly List<ObservationReader<AudioEvent>> audioReaders = [];
@@ -28,8 +32,9 @@ public sealed partial class NesMachine
             Dictionary<string, SignalReading> signals = new(StringComparer.Ordinal);
             if (referenceConfiguration is not null)
             {
+                SettledSignalReadings readings = CurrentSignalReadings(motherboard!);
                 foreach (int index in selected)
-                    signals.Add(SignalCatalog.Descriptions[index].Id, settledSignals[index]);
+                    signals.Add(SignalCatalog.Descriptions[index].Id, readings.Read(index));
             }
             return new MachineSnapshot(latestState, referenceConfiguration,
                 new ReadOnlyDictionary<string, SignalReading>(signals));
@@ -65,18 +70,39 @@ public sealed partial class NesMachine
         };
     });
 
-    public TraceCapture CreateTraceCapture(string[] signalIds, int capacity, TraceTrigger? trigger = null)
+    public TraceCapture CreateTraceCapture(string[] signalIds, int capacity, TraceTrigger? trigger = null) =>
+        AttachTrace(signalIds, capacity, trigger, previous: null);
+
+    public TraceCapture ReplaceTraceCapture(TraceCapture previous, string[] signalIds, int capacity, TraceTrigger? trigger = null)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        return AttachTrace(signalIds, capacity, trigger, previous);
+    }
+
+    private TraceCapture AttachTrace(string[] signalIds, int capacity, TraceTrigger? trigger, TraceCapture? previous)
     {
         int[] selected = SelectSignals(signalIds, allIfEmpty: false);
         return AdmitControl(() =>
         {
-            RequireOperationalBoard();
-            var trace = new TraceCapture(latestState.SessionId, latestState.Edge, referenceConfiguration!,
-                selected, capacity, trigger, settledSignals);
+            Motherboard board = RequireOperationalBoard();
+            if (previous is not null && !previous.BelongsTo(this))
+                throw new ArgumentException("The previous trace belongs to another machine.", nameof(previous));
+            var trace = new TraceCapture(this, latestState.SessionId, latestState.Edge, referenceConfiguration!,
+                selected, capacity, trigger, CurrentSignalReadings(board));
+            if (previous is not null && traces.Remove(previous))
+                previous.CloseAtEdge(latestState.Edge);
             traces.Add(trace);
             return trace;
         });
     }
+
+    internal void DetachTrace(TraceCapture trace) => InAdmissionOrder(() =>
+    {
+        // Disposal and session closure may have already removed this capture.
+        if (traces.Remove(trace))
+            trace.CloseAtEdge(latestState.Edge);
+        return true;
+    });
 
     public ObservationReader<VideoEvent> OpenVideoReader(int capacity) => AdmitControl(() =>
     {
@@ -111,7 +137,9 @@ public sealed partial class NesMachine
         elapsedPpuDots = 0;
         generatedVideoFrames = 0;
         settledAudioLevels = motherboard!.Cpu.Apu.ChannelLevels;
-        SignalCatalog.SampleSettledSignals(motherboard, settledSignals);
+        checkpointEdge = null;
+        Array.Clear(signalAcquiredAtEdge);
+        CheckpointSignalsBeforeFaultRisk(motherboard);
     }
 
     private void CloseObservationSession()
@@ -123,7 +151,7 @@ public sealed partial class NesMachine
     private void CloseObservationReaders()
     {
         foreach (TraceCapture trace in traces)
-            trace.Dispose();
+            trace.CloseAtEdge(latestState.Edge);
         foreach (ObservationReader<VideoEvent> reader in videoReaders)
             reader.Dispose();
         foreach (ObservationReader<AudioEvent> reader in audioReaders)
@@ -135,10 +163,13 @@ public sealed partial class NesMachine
 
     private void PublishSettledEdge(Motherboard board)
     {
-        SignalCatalog.SampleSettledSignals(board, settledSignals);
-        traces.RemoveAll(trace => trace.Closed);
-        foreach (TraceCapture trace in traces)
-            trace.ObserveEdge(latestState.Edge, settledSignals);
+        CheckpointSignalsBeforeFaultRisk(board);
+        if (traces.Count != 0)
+        {
+            SettledSignalReadings readings = CurrentSignalReadings(board);
+            foreach (TraceCapture trace in traces)
+                trace.ObserveEdge(latestState.Edge, readings);
+        }
 
         videoReaders.RemoveAll(reader => reader.Closed);
         if (board.Reset.ResetN.Value && board.Ppu.DotBoundary)
@@ -168,6 +199,34 @@ public sealed partial class NesMachine
             foreach (ObservationReader<AudioEvent> reader in audioReaders)
                 reader.Publish(audio);
         }
+    }
+
+    private SettledSignalReadings CurrentSignalReadings(Motherboard board) =>
+        new(board, latestState.Edge, CurrentSignalCheckpoint(), acquiredSignals, signalAcquiredAtEdge);
+
+    private ReadOnlySpan<SignalReading> CurrentSignalCheckpoint()
+    {
+        if (checkpointEdge == latestState.Edge)
+            return faultSignalCheckpoint;
+        if (latestState.PowerState == MachinePowerState.Faulted)
+            throw new InvalidOperationException("The failed transition had no preceding signal checkpoint.");
+        return default;
+    }
+
+    private void CheckpointSignalsBeforeFaultRisk(Motherboard board)
+    {
+        // CPU-cycle closure covers CPU reads, CPU-port/WRAM writes, and reset pin changes.
+        bool nextCpuBoundary = board.Cpu.CpuCyclePhase == Rp2A03G.MasterTransitionsPerCpuCycle - 1;
+        // Reset releases on the CPU divider, which is also aligned to the eight-edge PPU divider.
+        // A dot can sample PPUDATA or change the PPU address and SRAM control strobes.
+        bool nextPpuDot = board.Reset.ResetN.Value && (latestState.Edge + 1) % 8 == (ulong)ppuStartupOffset;
+        // U2 keeps sampling while ALE is held without a concurrent read, even between dots.
+        bool addressLatchStillSampling = board.PpuAle.Value && board.PpuReadN.Value;
+        if (!nextCpuBoundary && !nextPpuDot && !addressLatchStillSampling)
+            return;
+
+        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint);
+        checkpointEdge = latestState.Edge;
     }
 
     private AudioEvent ReadAudioEvent() => new(latestState.SessionId, latestState.Edge,

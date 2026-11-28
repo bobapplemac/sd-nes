@@ -3,12 +3,13 @@ param(
     [int]$Edges = 2400000,
     [string[]]$Scenarios = @('board','catalog','machine','video','av','runner','game','wav','workbench','analyzer'),
     [string]$Output = 'artifacts/performance/raw/jit.csv',
+    [string]$BuildPath = 'artifacts/performance/jit-build',
     [switch]$NativeAot
 )
 
 $ErrorActionPreference = 'Stop'
-$headless = 'artifacts/performance/jit-build/bin/Headless/release/SDNES.Core.Tests.dll'
-$desktop = 'artifacts/performance/jit-build/bin/Desktop/release/Desktop.dll'
+$headless = "$BuildPath/bin/Headless/release/SDNES.Core.Tests.dll"
+$desktop = "$BuildPath/bin/Desktop/release/Desktop.dll"
 $aot = 'artifacts/performance/aot/SDNES.Core.Tests.exe'
 $header = 'scenario,pid,thread,edges,wall_s,edges_per_s,thread_cpu_s,process_cpu_s,allocated_bytes,gen0,gen1,gen2,start_utc,end_utc,output'
 $folder = Split-Path $Output -Parent

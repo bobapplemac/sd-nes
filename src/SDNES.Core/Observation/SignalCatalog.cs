@@ -237,6 +237,8 @@ internal static class SignalCatalog
             target[index] = Sources[index].Read(board);
     }
 
+    public static SignalReading ReadSettledSignal(Motherboard board, int index) => Sources[index].Read(board);
+
     private static SignalSource Wire(string id, Func<Motherboard, Signal?> source,
         bool activeLow = false, SignalDirection? direction = null) =>
         new(new SignalDescription(id, 1, SignalKind.Wire, activeLow, direction),

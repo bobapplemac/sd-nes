@@ -6,7 +6,7 @@ S00 Approve charter and index. S01 Audit reference hardware and evidence. S02 De
 
 **Gate G0** is specification approval and requires explicit owner approval before production coding or project scaffolding. The specifications must identify mandatory requirements, select reference hardware, cite applicable sources, define interfaces and timing, provide concrete validation plans with expected outcomes and oracles, and order the implementation work packages. Approve the architecture and resolve issues that materially prevent a coherent implementation contract. An actionable default with documented evidence and limits can close a specification item despite residual hardware uncertainty. Implementation test execution and results belong to the implementation gates.
 
-For the current unattended session the owner explicitly delegated conditional authority to record a provisional G0 decision on the owner's behalf. Apply the full G0 criteria above and consult the [authorization and owner-review queue](OwnerReview.md) for the session boundary.
+For the current unattended session the owner explicitly delegated conditional authority to record a provisional G0 decision on the owner's behalf. Apply the full G0 criteria above and consult the [temporary delegation](OwnerReview.md#unattended-session-authorization) for the session boundary.
 
 ## Phase 1 — Foundations (current)
 M01 Library structure and simple bit utilities. M02 Clock, execution and lifecycle. M03 Memory, motherboard interconnects and bus resolution. M04 Headless inspection and deterministic test harness. Gate G1: simple digital components connected and validated at edge resolution.

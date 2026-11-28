@@ -114,6 +114,25 @@ dotnet test SD-NES.slnx -c Release --filter 'FullyQualifiedName~BlarggResetAndIn
 
 All eight cases passed in Release and reproduced the prior verdict edges. The standard Release run passed 334 cases with all eight Blargg cases skipped when the fixture root was unset. A separate run found and passed the CLI-latency case under the upstream `rom_singles/` layout, and all eight paths in the runner resolved to the recorded hashes.
 
+#### Full local release regression
+
+Commit `1da0650` passed all 362 Release cases in one run with all four fixture roots configured, with zero failures and zero skips. The run comprised 337 standard cases, 12 AccuracyCoin cases, eight Blargg cases, four local cartridge cases, and one SingleStepTests case covering all 2,560,000 pinned CPU vectors. The local result is `artifacts/timing-integration-validation/full-release-candidate.trx`. See the [frontend controller checks](../Frontends/FrontendPlan.md#graphical-toolkit-owner-decision) for the separate gameplay evidence.
+
+Set the four fixture variables below to run the standard and independent checks together. Use the pinned inputs documented in this plan.
+
+| Variable | Local input |
+|---|---|
+| `SDNES_SINGLE_STEP_NES_DIR` | Directory containing the 256 NES6502 JSON files |
+| `SDNES_ACCURACYCOIN_ROM` | Pinned AccuracyCoin NROM image |
+| `SDNES_BLARGG_ROOT` | Mirror root containing the eight Blargg images |
+| `SDNES_LOCAL_NROM_ROOT` | Private directory containing `ines/` and `nes2/` |
+
+```powershell
+dotnet test SD-NES.slnx -c Release --logger 'trx;LogFileName=full-release-candidate.trx' -- MSTest.Parallelize.Workers=4 MSTest.Parallelize.Scope=MethodLevel
+```
+
+Check the run totals for skipped fixtures before using the result as full local regression evidence. The fixture inputs remain local and read-only. The worker settings apply to the test runner, with one deterministic execution path per simulated machine.
+
 ### Headless CLI publish
 
 The [local CLI publish](../../README.md#local-cli-publish) was verified on Windows using SDK 10.0.401. The output contained the CLI and portable core assemblies, their symbols, CLI runtime metadata and the MIT license. The dependency manifest listed only the two SD-NES assemblies and the runtime metadata selected `Microsoft.NETCore.App` 10.0. A smoke test ran from outside the checkout with an independently located synthetic NROM-128 script. Both runs stored `$42` at physical WRAM $0002 by edge 600 and exported 73 matching trace records with zero drops after excluding each session identifier. The publish tree contained no ROM, test, or fixture files. This verifies the headless path on the tested host. Graphical packaging, distribution approval, and full conformance remain open.

@@ -5,7 +5,7 @@ Read README.md, docs/Project/Charter.md, docs/Planning/Decisions.md, docs/Planni
 ## Current authorization
 Work in the owner-provided `sd-nes` repository. The canonical machine is the North American NTSC NES-001 with NES-CPU-07 / RP2A03G / RP2C02G-0. Preserve normal digital reset behavior within the declared boundary, with 10NES authentication and expansion support excluded. The simulator has no runtime AI dependency. Original physical measurements are outside initial development. Consider them later only for a concrete, significant issue that existing sources and validation cannot reasonably resolve, and seek owner approval.
 
-The [recorded provisional G0 decision](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorizes production work during the unattended session. Follow the [ordered implementation packages](docs/Planning/ImplementationBacklog.md) and maintain the owner-review queue. Final owner source acceptance of major components remains mandatory.
+The [recorded provisional G0 decision](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized the original implementation. The owner has [closed the autonomous development phase](docs/Planning/OwnerReview.md#autonomous-development-phase-complete). Follow the current owner instructions for public development and maintain the [owner-review queue](docs/Planning/OwnerReview.md#review-queue). Final owner source acceptance of major components remains mandatory.
 
 ## Work discipline
 - Work one bounded package at a time. Read its governing requirements and dependencies; stop if missing or contradictory.

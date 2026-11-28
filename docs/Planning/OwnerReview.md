@@ -1,8 +1,16 @@
 # Owner review and temporary delegation
 
+## Autonomous development phase complete
+
+On 2026-11-28 the project owner confirmed successful completion of the original autonomous development assignment and ended the temporary delegation. The initial NROM scope has a functioning, deterministic, inspectable North American NTSC NES simulation, with automated validation, requirements traceability, and a consolidated owner-review queue. The owner confirmed the result through directed Donkey Kong and Super Mario Bros. demonstrations. [Integration evidence](#owner-integration-demonstration) · [Requirements traceability](../Validation/RequirementsTraceability.csv)
+
+Public development proceeds from the [published development preview at `54fcb02655010b2f675c7319f50f0c0eb76c06df`](https://github.com/bobapplemac/sd-nes/commit/54fcb02655010b2f675c7319f50f0c0eb76c06df). The next phase covers performance characterization and collaborative source-code refinement. The pre-optimization investigation is recorded in [the performance report](../Performance/README.md).
+
+Completion applies to the autonomous assignment. Component-level VAL-012 and final owner source acceptance, open milestone decisions, and formal reference release approval remain with the project owner. The detailed queue, known fidelity limitations, and qualification evidence carry forward into public development. [Release review](#release-review) · [Component review queue](#review-queue)
+
 ## Unattended session authorization
 
-On 2026-11-27 the project owner delegated autonomous work for the unattended session. This record carries the authorization across context compactions and subsequent iterations of the same session. It ends when the owner returns and supersedes the delegation, withdraws it, or the unattended work concludes. Standing decision and acceptance authority remains with the project owner.
+On 2026-11-27 the project owner delegated autonomous work for the unattended session. The authorization below is retained as a historical record of that completed session. Standing decision and acceptance authority remains with the project owner.
 
 At each handoff or goal continuation, read D29 and the recorded G0 assessment below, then resume from the first actionable package in the ordered backlog. The recorded provisional G0 decision satisfies the production prerequisite for this session. Newer owner instructions govern if they change or end the delegation.
 

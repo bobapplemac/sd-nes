@@ -391,4 +391,10 @@ The RP2C02G **$2004 Stress Test** returned `$0A` at offset 0 by 366,519,440 edge
 
 The directed board test fills two sprite slots and leaves `$E3` at the next secondary address. After wrap, reads at visible dots 205–208 return `$00 $E3 $00 $E3`. The chip's existing OAM latch supplies those values, and the selected secondary byte stays `$E3`. The change restores the P12 evaluation latch behavior within existing clock and CPU port timing. The tracked Release suite passed 213 tests with five optional skips.
 
-The isolated correction returned `$01` at offset 0 by 366,519,440 edges. That verdict covers both OAM arrangements. The second arrangement also matched all 341 result bytes under the fixture's alignment comparison rule.
+The tracked correction returned `$01` at all four startup offsets by 366,519,440 edges. Each verdict covers both OAM arrangements. All 341 result bytes for the isolated second arrangement at offset 0 also matched under the fixture's alignment comparison rule. Both optional local NROM demonstrations and both Tetris-format rejection cases passed on the tracked correction.
+
+#### Misaligned sprite evaluation
+
+The offset-0 **Misaligned OAM behavior** fixture returned `$12` at `$045A` by 207,399,440 edges after the wrap correction. Error 4 exercises the final copied byte. A rejected Y advances to the next sprite and clears the low address bits. The fourth accepted byte advances the byte address and clears those bits only if the range comparator rejects the byte. Once secondary OAM fills, the next comparison uses the existing diagonal walk. Two directed board tests distinguish a rejected Y at `$01` leading to `$04`, and a copied X byte of `$00` or `$40` leaving the next address at `$05` or `$04`, respectively. [Pinned misaligned cases](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L7650-L7801) · [Mesen 2.1.1 address rules](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesPpu.cpp#L974-L1010)
+
+The tracked realignment returned `$01` for the full fixture at all four startup offsets by 207,399,440 edges. The tracked changes pass 216 Release tests with five optional skips.

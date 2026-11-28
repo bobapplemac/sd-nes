@@ -91,6 +91,9 @@ internal sealed partial class Rp2C02G
             spriteCopyBytesRemaining--;
             secondaryWriteAddress++;
             AdvancePrimaryOamByte();
+            // The range comparator sees X on the final copied byte.
+            if (spriteCopyBytesRemaining == 0 && !SpriteIsInRange(oamReadLatch))
+                OamAddress &= 0xFC;
         }
         else if (SpriteIsInRange(oamReadLatch))
         {
@@ -102,6 +105,8 @@ internal sealed partial class Rp2C02G
         else
         {
             AdvancePrimarySprite();
+            // A rejected candidate restarts at the next sprite's Y byte.
+            OamAddress &= 0xFC;
         }
     }
 

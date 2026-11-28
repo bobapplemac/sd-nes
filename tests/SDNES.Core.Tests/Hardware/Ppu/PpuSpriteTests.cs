@@ -33,6 +33,49 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    public void OutOfRangeMisalignedOamCandidateRealignsTheNextSpriteAddress()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0x01);
+        fixture.WriteRegister(4, 0x80);
+        fixture.WriteRegister(3, 0x04);
+        fixture.WriteRegister(4, 0x20);
+        fixture.WriteRegister(4, 0x40);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 64);
+        fixture.WriteRegister(3, 0x01);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((0, 65), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual((byte)0x80, fixture.ReadRegister(4));
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0x04, fixture.Ppu.OamAddress);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0x20, fixture.ReadRegister(4));
+    }
+
+    [TestMethod]
+    [DataRow((byte)0x00, (byte)0x05)]
+    [DataRow((byte)0x40, (byte)0x04)]
+    public void LastCopiedSpriteByteQualifiesRealignmentOfAMisalignedOamAddress(
+        byte copiedX, byte expectedNextAddress)
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0x04);
+        fixture.WriteRegister(4, copiedX);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 64);
+        fixture.WriteRegister(3, 0x01);
+
+        fixture.AdvanceDots(8);
+        Assert.AreEqual((0, 72), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(copiedX, fixture.Ppu.ReadPhysicalSecondaryOam(3));
+        Assert.AreEqual(expectedNextAddress, fixture.Ppu.OamAddress);
+    }
+
+    [TestMethod]
     [DataRow(338)]
     [DataRow(340)]
     public void ForcedBlankingOnEitherSideOfDot339ExposesTheCurrentSpriteCounterGate(int disableAfterDot)

@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02 is provisionally validated with the bus truth table, qualified contention and VAL-BUS-001. The standard suite passed 7 tests on SDK 10.0.401. Continue with I03.
+I01 is complete. I02 and I03 are provisionally validated. The standard suite passed 16 tests on SDK 10.0.401, including per-bit retention, the SRAM closure paths and U2/U3 pin logic. Continue with I04.
 
 ## Foundation and hardware
 

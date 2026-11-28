@@ -20,6 +20,6 @@ Published NES reset observations and the CPU reset suite constrain the vector, s
 
 ## Verification
 
-With PC $8123, SP $01, a warm reset and vector bytes $34/$C0, the proposed read trace is $8123, $8123, $0101, $0100, $01FF, $FFFC, $FFFD, then the opcode fetch at $C034. Expect SP $FE, I set at fetch, identical stack memory, and unchanged A/X/Y. Test the cold sequence separately. Qualify Blargg's CPU reset fixture in P17 for a second check of the architectural behavior. [CPU reset fixture](https://github.com/christopherpow/nes-test-roms/tree/ee8e6b49277a47746bf2f3fb602f11b2b42b9e38/cpu_reset)
+With PC $8123, SP $01, a warm reset and vector bytes $34/$C0, the expected read trace is $8123, $8123, $0101, $0100, $01FF, $FFFC, $FFFD, then the opcode fetch at $C034. Expect SP $FE, I set at fetch, identical stack memory, and unchanged A/X/Y. Test the cold sequence separately. Blargg's CPU reset fixtures supply an independent check of the architectural behavior. [Fixture qualification](../Validation/ValidationStrategy.md#blargg-cpu-reset-qualification)
 
 P10 and P12 check the approved provisional one-period reset hold against their pin and release contracts. VAL-CPU-007 covers the core sequence after release.

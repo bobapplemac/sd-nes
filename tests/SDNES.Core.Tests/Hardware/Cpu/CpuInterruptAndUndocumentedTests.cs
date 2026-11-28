@@ -128,17 +128,46 @@ public sealed partial class CpuBusCycleTests
     }
 
     [TestMethod]
-    public void TakenCrossingBranchRetainsItsFirstAcceptedIrq()
+    // IRQ is sampled at each cycle close. The branch polls before the
+    // displacement read and, on a crossing, before the high-byte correction.
+    [DataRow(0x8000, false, 0x8002, 2, 1, true)]
+    [DataRow(0x8000, false, 0x8002, 2, 2, false)]
+    [DataRow(0x8000, true, 0x8004, 3, 1, true)]
+    [DataRow(0x8000, true, 0x8004, 3, 2, false)]
+    [DataRow(0x8000, true, 0x8004, 3, 3, false)]
+    [DataRow(0x80FD, true, 0x8101, 4, 1, true)]
+    [DataRow(0x80FD, true, 0x8101, 4, 2, false)]
+    [DataRow(0x80FD, true, 0x8101, 4, 3, true)]
+    [DataRow(0x80FD, true, 0x8101, 4, 4, false)]
+    public void BranchAcceptsAnIrqPulseOnlyAtItsHardwarePolls(int branchAddress, bool branchTaken,
+        int nextOpcodeAddress, int branchCycles, int irqPulseCycle, bool irqAccepted)
     {
-        var fixture = new CpuBusFixture(0x80FD, 0xD0, 0x02);
+        var fixture = new CpuBusFixture((ushort)branchAddress, 0xD0, 0x02); // BNE +2
         SetIrqVectorAndStack(fixture);
-        fixture.CompleteNextCycle(irqN: false);
-        for (int cycle = 0; cycle < 3; cycle++)
-            fixture.CompleteNextCycle();
+        fixture.Core.SetStatusFlag(ProcessorStatusFlag.Zero, !branchTaken);
+        ushort nextOpcode = (ushort)nextOpcodeAddress;
+        fixture.Memory[nextOpcode] = 0xE8; // INX makes execution of the next opcode visible.
 
-        Assert.AreEqual((ushort)0x8101, fixture.Core.BusAddress);
+        for (int cycle = 1; cycle <= branchCycles; cycle++)
+            fixture.CompleteNextCycle(irqN: cycle != irqPulseCycle);
+
+        Assert.AreEqual(nextOpcode, fixture.Core.BusAddress);
         fixture.RunInstruction();
-        fixture.ExpectAddresses(0x8101, 0x8101, 0x01FD, 0x01FC, 0x01FB, 0xFFFE, 0xFFFF);
+
+        if (irqAccepted)
+        {
+            fixture.ExpectAddresses(nextOpcode, nextOpcode, 0x01FD, 0x01FC, 0x01FB, 0xFFFE, 0xFFFF);
+            Assert.AreEqual((ushort)0x9040, fixture.Core.BusAddress);
+            Assert.AreEqual((byte)0xFD, fixture.Core.X);
+            Assert.AreEqual((byte)(nextOpcode >> 8), fixture.Memory[0x01FD]);
+            Assert.AreEqual((byte)nextOpcode, fixture.Memory[0x01FC]);
+        }
+        else
+        {
+            fixture.ExpectAddresses(nextOpcode, (ushort)(nextOpcode + 1));
+            Assert.AreEqual((ushort)(nextOpcode + 1), fixture.Core.BusAddress);
+            Assert.AreEqual((byte)0xFE, fixture.Core.X);
+        }
     }
 
     [TestMethod]

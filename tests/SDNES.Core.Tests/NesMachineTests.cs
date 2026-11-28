@@ -225,9 +225,9 @@ public sealed class NesMachineTests
             || board.Cpu.CpuCyclePhase == 23))
             settled = machine.StepEdges(1);
         Assert.IsTrue(settled.Edge < 1_000);
-        // No reader is attached. This oracle is drawn directly from the last successful board state.
-        var expected = new SignalReading[SignalCatalog.Descriptions.Count];
-        SignalCatalog.SampleSettledSignals(board, expected);
+        // Read each lane directly to check the bulk checkpoint against the last successful board state.
+        SignalReading[] expected = Enumerable.Range(0, SignalCatalog.Descriptions.Count)
+            .Select(index => SignalCatalog.ReadSettledSignal(board, index)).ToArray();
         DataBusDriver unknownDrive = board.PpuAddressData.ConnectDriver();
         unknownDrive.DriveWithKnownMask(0, byte.MaxValue, 0);
 

@@ -4,7 +4,7 @@ namespace SDNES.Observation;
 
 internal static class SignalCatalog
 {
-    private sealed record SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
+    private readonly record struct SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
 
     private static readonly SignalSource[] Sources =
     [

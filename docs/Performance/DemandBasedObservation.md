@@ -102,3 +102,47 @@ These three-trial medians use the same 4.8 million measured transitions and 2.2 
 Stepping without observers went from 72.01 to 0.02 allocated bytes per transition and from 21 to zero generation-0 collections in a trial. WAV went from 78.03 to 5.56 B/transition and from 27–28 to 6–7 generation-0 collections. Generation-1 and generation-2 counts in WAV remained at 6–7. The uncapped worker continued to use approximately one logical processor.
 
 Three additional interleaved package 1 and package 2 trials per scenario used 12 million measured transitions with the same warmup. Headless medians were 1,054,213 and 1,011,576 transitions/s respectively. WAV medians were 974,418 and 950,477. Individual pairs favored both versions. Together with movement in the unchanged controls, these measurements leave throughput impact unresolved. The demonstrated benefit of package 2 is lower allocation and collection frequency. Relative to the published benchmark medians, cumulative headless, game and WAV throughput were 2.22×, 1.71× and 1.91× respectively in the full matrix.
+
+## Profile after package 2
+
+Package 2 is `5730625`. A 16 million-transition managed headless trial attributed 85.26% inclusive and 1.97% exclusive to settled publication, 83.06% inclusive and 80.01% exclusive to full catalog acquisition, and 10.69% inclusive and 2.86% exclusive to the motherboard step. These percentages describe CPU-classified stacks rooted in `AdvanceOneEdge` across the capture, including warmup. Optimized frames can be attributed to their visible callers. The worker used 13.84 CPU seconds in 14.02 wall seconds during the measured interval. Full catalog acquisition serves conservative fault checkpoints and explicitly requested full snapshots.
+
+The WAV allocation capture recorded 65.68 MB in 12.05 million transitions. Allocation ticks primarily pointed to `VideoEvent[]`, `UInt32[]`, and `DisplayPixel[]`. The sampled leading types did not include `MachineState`. Complete GC suspensions totaled 5.14 ms in 10.77 s. The separate managed contention run measured 3.55 ms on the worker over 11.59 s. The WAV Speedscope export again attributed nearly all exclusive worker samples to the runtime monitor slow-path label. Measured worker CPU utilization and contention duration leave that exclusive attribution unresolved. The original Windows kernel tracing limitation still applies.
+
+```powershell
+$profile = 'artifacts/demand-observation/profile-current'
+& docs/Performance/Run-ManagedTrace.ps1 -Scenario machine -Edges 16000000 -BuildPath $build -OutputDirectory $profile
+& docs/Performance/Run-ManagedTrace.ps1 -Scenario wav -Edges 12000000 -BuildPath $build -OutputDirectory $profile -AllocationEvents
+& docs/Performance/Run-ManagedTrace.ps1 -Scenario wav -Edges 12000000 -BuildPath $build -OutputDirectory $profile -ContentionOnly
+```
+
+The [original profiling instructions](README.md#reproduce) describe summarizing the Speedscope export and restricting allocation and contention metrics to the measured interval.
+
+## Catalog dispatch experiment
+
+Read always-known register and counter values with one callback and form the existing reading from the entry's constant known mask. Keep the complete reading callbacks for pins and registers with dynamic masks. Both selective reads and bulk fault capture use the same catalog path. The checkpoint gate and hardware code remain unchanged. The experiment tests whether fewer callback indirections improve the measured hotspot enough to justify the small catalog change.
+
+The experiment used three interleaved Release JIT trials per version and scenario at 12 million measured transitions. The isolated board-plus-catalog median fell from 719,174 to 565,899 transitions/s. Headless machine medians were 973,113 and 1,067,007 respectively. The variant gave opposite results in the full machine and the isolated acquisition control. The added dispatch branch and the 21% isolated regression outweigh that mixed evidence. The variant was reverted.
+
+A second candidate stores the private catalog entries directly in the existing array as immutable values. This preserves the single read callback and all catalog ordering, with no change to sampled data or checkpoint timing. The comparison tests whether removing one metadata indirection helps the same acquisition hotspot.
+
+### Package 3 results
+
+The one-line catalog entry change improved all three interleaved trials at 8.4 million measured transitions per scenario. Isolated catalog throughput rose from a median of 660,780 to 697,516 transitions/s (+5.6%). Observer-free machine throughput rose from 1,021,950 to 1,067,125 (+4.4%). The retained source uses one catalog and one sampling implementation.
+
+The four-alignment directed fault test checks the bulk checkpoint against separate single-lane reads. All 367 standard Release tests passed, and all 16 replay digests matched the published baseline. The independent package 3 matrix used the same three 4.8 million-transition trials as packages 1 and 2.
+
+| Scenario | Package 3 transitions/s | Range | Native speed | Managed B/transition |
+|---|---:|---:|---:|---:|
+| Bare motherboard | 12,710,016 | 11,807,918–14,109,974 | 29.59% | <0.01 |
+| Motherboard + full catalog | 714,081 | 706,971–741,772 | 1.66% | <0.01 |
+| Headless machine | 1,202,663 | 1,080,479–1,260,580 | 2.80% | 0.02 |
+| Headless video | 1,085,687 | 1,016,248–1,146,729 | 2.53% | 4.66 |
+| Headless A/V | 1,081,966 | 990,001–1,170,477 | 2.52% | 4.68 |
+| Headless runner | 1,278,914 | 1,108,436–1,284,660 | 2.98% | 0.01 |
+| Graphical game | 1,118,587 | 1,114,295–1,216,261 | 2.60% | 5.45 |
+| Graphical WAV | 1,075,243 | 976,973–1,094,186 | 2.50% | 5.42 |
+| Workbench | 1,259,986 | 1,158,873–1,348,528 | 2.93% | 18.09 |
+| Active analyzer | 1,108,292 | 1,054,761–1,110,902 | 2.58% | 23.38 |
+
+The observer-free headless trials still had zero collections. The WAV trials had 6–7 collections of each generation. The bare motherboard path was unchanged and illustrates variation across separate batches. The interleaved comparison is the stronger evidence for the catalog change.

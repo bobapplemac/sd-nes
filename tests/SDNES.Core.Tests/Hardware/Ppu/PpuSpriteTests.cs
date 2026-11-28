@@ -6,6 +6,33 @@ namespace SDNES.Tests.Hardware.Ppu;
 public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
+    public void OamDataAlternatesBetweenPrimaryAndSecondaryAfterEvaluationWraps()
+    {
+        const byte lastRejectedSpriteY = 0xE3;
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        for (int sprite = 0; sprite < 64; sprite++)
+        {
+            fixture.WriteRegister(3, (byte)(sprite * 4));
+            fixture.WriteRegister(4, sprite < 2 ? (byte)0 : lastRejectedSpriteY);
+        }
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 205);
+
+        Assert.AreEqual((0, 205), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(lastRejectedSpriteY, fixture.Ppu.ReadPhysicalSecondaryOam(8));
+        Assert.AreEqual((byte)0, fixture.ReadRegister(4));
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(lastRejectedSpriteY, fixture.ReadRegister(4));
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0, fixture.ReadRegister(4));
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(lastRejectedSpriteY, fixture.ReadRegister(4));
+        Assert.AreEqual(lastRejectedSpriteY, fixture.Ppu.ReadPhysicalSecondaryOam(8));
+    }
+
+    [TestMethod]
     [DataRow(338)]
     [DataRow(340)]
     public void ForcedBlankingOnEitherSideOfDot339ExposesTheCurrentSpriteCounterGate(int disableAfterDot)

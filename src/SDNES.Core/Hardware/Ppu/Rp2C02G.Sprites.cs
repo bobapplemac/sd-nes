@@ -72,6 +72,8 @@ internal sealed partial class Rp2C02G
         if (primaryOamScanWrapped)
         {
             AdvancePrimarySprite();
+            // After primary OAM wraps, the even evaluation dot reads secondary OAM.
+            oamReadLatch = secondaryOam[secondaryWriteAddress & 0x1F];
             return;
         }
 

@@ -20,8 +20,13 @@ internal sealed class DeltaModulationChannel
     private bool terminalFetchInAbortWindow;
 
     public byte DigitalLevel { get; private set; }
+    public ushort SampleStartAddress => sampleStartAddress;
+    public ushort SampleLength => sampleLength;
     public ushort ReaderAddress { get; private set; }
     public ushort BytesRemaining { get; private set; }
+    public byte? SampleBuffer => sampleBuffer;
+    public byte OutputShiftRegister => outputShiftRegister;
+    public bool OutputSilent => outputSilent;
     public int BitsRemaining { get; private set; } = 8;
     public ushort ReloadPeriodCpuCycles => CpuCyclePeriods[rateIndex];
     public int TimerCyclesRemaining => timerDivider;

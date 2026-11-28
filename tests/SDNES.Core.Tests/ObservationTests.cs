@@ -411,6 +411,53 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void DmcObservationFollowsTheTerminalFetchThroughTheBufferToTheDac()
+    {
+        var program = new byte[0x41];
+        byte[] initialWrites =
+        [
+            0xA9, 0x8F, 0x8D, 0x10, 0x40,        // Enable IRQ and select the fastest DMC rate.
+            0xA9, 0x20, 0x8D, 0x11, 0x40,        // Seed the DAC at $20.
+            0xA9, 0x01, 0x8D, 0x12, 0x40,        // Sample begins at $C040.
+            0xA9, 0x10, 0x8D, 0x15, 0x40,        // Enable the default one-byte sample.
+            0x4C, 0x14, 0x80
+        ];
+        initialWrites.CopyTo(program, 0);
+        program[0x40] = 1;
+        using var machine = StartMachine(program);
+        const string buffer = "Apu.Dmc.SampleBuffer";
+        const string shiftRegister = "Apu.Dmc.OutputShiftRegister";
+        const string silent = "Apu.Dmc.OutputSilent";
+        const string readerAddress = "Apu.Dmc.ReaderAddress";
+        const string remaining = "Apu.Dmc.BytesRemaining";
+        const string irq = "Apu.DmcIrqRequested";
+        const string level = "Apu.DmcLevel";
+        using var trace = machine.CreateTraceCapture([buffer, shiftRegister, silent, readerAddress, remaining, irq, level], 64);
+        machine.StepEdges(24_000);
+
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        Assert.AreEqual(default(SignalReading), batch.Records.First(record => record.SignalId == buffer).Reading);
+        TraceRecord fetched = batch.Records.Single(record => record.SignalId == buffer && record.Reading.KnownMask == 0xFF);
+        Assert.AreEqual(new SignalReading(1, 0, 0xFF, 0), fetched.Reading);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == fetched.Edge && record.SignalId == readerAddress && record.Reading.Value == 0xC041));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == fetched.Edge && record.SignalId == remaining && record.Reading.Value == 0));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == fetched.Edge && record.SignalId == irq && record.Reading.Value == 1));
+
+        TraceRecord reloaded = batch.Records.Single(record => record.SignalId == shiftRegister && record.Reading.Value == 1);
+        Assert.IsTrue(reloaded.Edge > fetched.Edge);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == reloaded.Edge && record.SignalId == buffer && record.Reading == default));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == reloaded.Edge && record.SignalId == silent && record.Reading.Value == 0));
+        TraceRecord firstDelta = batch.Records.First(record => record.SignalId == level && record.Edge > reloaded.Edge);
+        Assert.AreEqual(0x22U, firstDelta.Reading.Value);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == firstDelta.Edge && record.SignalId == shiftRegister && record.Reading.Value == 0));
+
+        var programmed = machine.GetSnapshot("Apu.Dmc.SampleStartAddress", "Apu.Dmc.SampleLength").Signals;
+        Assert.AreEqual(0xC040U, programmed["Apu.Dmc.SampleStartAddress"].Value);
+        Assert.AreEqual(new SignalReading(1, 0, 0xFFF, 0), programmed["Apu.Dmc.SampleLength"]);
+    }
+
+    [TestMethod]
     public void DmcTimerTraceDistinguishesTheProgrammedRateFromTheLiveDivider()
     {
         using var machine = StartMachine([0xA9, 0x0F, 0x8D, 0x10, 0x40, 0x4C, 0x05, 0x80]);

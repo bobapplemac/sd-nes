@@ -55,6 +55,8 @@ Open the graphical game window on Windows with `dotnet run -c Release --project 
 
 Player 1 uses the arrow keys, **Z** for A, **X** for B, **Enter** for Start, and **Right Shift** for Select. At slow execution rates, hold each key long enough for the game to poll the controller. Windows audio can be intermittent when the simulated console runs below its original rate. Commercial images are optional local files.
 
+To listen afterward at the intended speed, select **WAV recording** under **Audio**, then choose **Start recording…** and pick a destination. Run or step the machine, then choose **Stop recording**. The game window also displays measured throughput against native NTSC speed and keeps the configured rate visible separately. [Recording and measurements](docs/Frontends/FrontendPlan.md#offline-audio-and-simulation-throughput)
+
 Choose **Workbench…** to open the front panel, hardware explorer, physical memory inspector, and logic analyzer for the running or paused machine. Use the front panel controls to step the same machine. Close the workbench to return to the game window.
 
 ## Local CLI publish

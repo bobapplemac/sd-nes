@@ -1,6 +1,9 @@
 namespace SDNES.Observation;
 
-public sealed record ObservationBatch<T>(IReadOnlyList<T> Records, ulong DroppedCount, bool Closed);
+public sealed record ObservationBatch<T>(IReadOnlyList<T> Records, ulong DroppedCount, bool Closed)
+{
+    public ulong? FinalEdge { get; init; }
+}
 
 public sealed class ObservationReader<T> : IDisposable
 {
@@ -9,6 +12,7 @@ public sealed class ObservationReader<T> : IDisposable
     private readonly int capacity;
     private ulong droppedCount;
     private bool closed;
+    private ulong? finalEdge;
 
     internal ObservationReader(int capacity)
     {
@@ -62,7 +66,7 @@ public sealed class ObservationReader<T> : IDisposable
         {
             T[] snapshot = records.ToArray();
             records.Clear();
-            return new ObservationBatch<T>(Array.AsReadOnly(snapshot), droppedCount, closed);
+            return new ObservationBatch<T>(Array.AsReadOnly(snapshot), droppedCount, closed) { FinalEdge = finalEdge };
         }
     }
 
@@ -70,5 +74,17 @@ public sealed class ObservationReader<T> : IDisposable
     {
         lock (bufferLock)
             closed = true;
+    }
+
+    internal void CloseAtEdge(ulong edge)
+    {
+        lock (bufferLock)
+        {
+            if (!closed)
+            {
+                finalEdge = edge;
+                closed = true;
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using NAudio.Wave;
+using SDNES.Presentation;
 
 namespace SDNES.Desktop;
 
@@ -12,8 +13,7 @@ internal sealed class WindowsAudioOutput : IDisposable
         BufferDuration = TimeSpan.FromMilliseconds(500)
     };
     private readonly WaveOutEvent device = new() { DesiredLatency = 100 };
-    private float previousInput;
-    private float previousOutput;
+    private readonly NesAudioOutputFilter outputFilter = new();
 
     public WindowsAudioOutput()
     {
@@ -40,13 +40,7 @@ internal sealed class WindowsAudioOutput : IDisposable
             Clear();
 
         for (int sample = 0; sample < pcm.Length; sample++)
-        {
-            float input = samples[sample];
-            // The presentation mixer is unipolar. Remove DC only at the host output.
-            previousOutput = input - previousInput + 0.995f * previousOutput;
-            previousInput = input;
-            pcm[sample] = Math.Clamp(previousOutput * 0.35f, -1, 1);
-        }
+            pcm[sample] = outputFilter.RemoveDcAndSetGain(samples[sample]);
 
         Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
         queue.AddSamples(bytes, 0, bytes.Length);
@@ -59,8 +53,7 @@ internal sealed class WindowsAudioOutput : IDisposable
     {
         device.Stop();
         queue.ClearBuffer();
-        previousInput = 0;
-        previousOutput = 0;
+        outputFilter.Clear();
     }
 
     public void Dispose() => device.Dispose();

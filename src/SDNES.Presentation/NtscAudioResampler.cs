@@ -17,9 +17,6 @@ public static class NesAudioMixer
 
 public sealed class NtscAudioResampler
 {
-    // The NTSC master oscillator is 236,250,000/11 Hz. Every period has two transitions.
-    private const uint MasterEdgesNumerator = 472_500_000;
-    private const uint MasterEdgesDenominator = 11;
     private readonly ulong startEdge;
     private readonly Guid sessionId;
     private AudioEvent retainedLevels;
@@ -41,12 +38,12 @@ public sealed class NtscAudioResampler
     public int SampleRate { get; }
     internal AudioEvent RetainedLevels => retainedLevels;
 
-    private ulong SampleRateNumerator => (ulong)SampleRate * MasterEdgesDenominator;
+    private ulong SampleRateNumerator => (ulong)SampleRate * NtscTiming.MasterTransitionsDenominator;
 
     internal ulong CountPendingSamples(ulong endEdge)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(endEdge, lastProcessedEdge);
-        UInt128 endSample = (UInt128)(endEdge - startEdge) * SampleRateNumerator / MasterEdgesNumerator;
+        UInt128 endSample = (UInt128)(endEdge - startEdge) * SampleRateNumerator / NtscTiming.MasterTransitionsNumerator;
         return (ulong)(endSample + 1 - emittedSampleCount);
     }
 
@@ -68,7 +65,7 @@ public sealed class NtscAudioResampler
         for (int sample = 0; sample < samples.Length; sample++)
         {
             ulong sampleEdge = startEdge +
-                (ulong)((UInt128)(emittedSampleCount + (ulong)sample) * MasterEdgesNumerator / sampleRateNumerator);
+                (ulong)((UInt128)(emittedSampleCount + (ulong)sample) * NtscTiming.MasterTransitionsNumerator / sampleRateNumerator);
             while (nextChange < changes.Length && changes[nextChange].Edge <= sampleEdge)
                 retainedLevels = changes[nextChange++];
             samples[sample] = (float)NesAudioMixer.Mix(retainedLevels);

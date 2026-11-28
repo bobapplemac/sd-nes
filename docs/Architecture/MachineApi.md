@@ -21,6 +21,7 @@ One front-panel action may request reset for the next available edge without mov
 | Cartridge loader | Read an image stream or an immutable byte sequence at the caller boundary, or construct from explicit NROM kind, mirroring and chip bytes. Return an immutable cartridge description or a categorized error. Stream lifetime remains caller-owned. Insertion builds fresh per-machine hardware from the description. |
 | Power and pause | `InsertCartridge`, `EjectCartridge`, `PowerOn`, `PowerOff`, `Start`, `Pause`, `SetPacing`. Start requires powered paused state. Positive finite pacing is optional and can change while running. Return only after the serialized request applies. Off and pause state is visible through the latest snapshot. |
 | Shared control readout | `GetControlSnapshot()` returns the machine state, cartridge presence and configured pacing together at one admitted boundary. A null target means uncapped and a finite target is in master edges per host second. Pacing applies to the runner. Paused manual steps still advance exactly the requested hardware boundary. Power-off retains the cartridge and pacing setting. |
+| Throughput inputs | `GetPerformanceSnapshot()` returns settled master transitions, elapsed CPU cycles, PPU dots, generated visible frames, active host time and the configured target. The counts and host time restart on cold power-on. Active time includes running intervals and manual step execution. |
 | Step | `StepEdges(count)` advances exactly the requested positive number unless a fault interrupts it. `StepCpuCycle` advances to the next CPU divider boundary. `StepPpuDot` advances to the next PPU dot boundary. Reset hold still consumes time. Report end timestamp and fault if applicable. |
 | Deterministic input | `QueueControllerButtons(port, buttons, targetEdge?)` and `QueueReset(targetEdge?)`. Omitted timestamps target the next available edge. The controller input overload with an expected session ID rejects a stale session at the same admission boundary as the input. Reject invalid port or mask and elapsed targets without mutating the queue. |
 | Observation | `GetSnapshot(selection)`, `InspectPhysicalMemory(region, offset, length)`, `CreateTraceCapture(selection, capacity, trigger?)` and bounded pixel/audio sinks. Each returns immutable data or an independent reader. Public controls and observation do not expose mutable wires or arrays. |
@@ -28,6 +29,8 @@ One front-panel action may request reset for the next available edge without mov
 Use a short synchronization boundary around admission, the hardware edge and snapshot publication. Running inspection picks the last settled boundary under the same synchronization and returns copies. A reading frontend can work independently after receiving the result. Host presentation and pacing never enter signal handling.
 
 ## Observation and event delivery
+
+An audio reader receives the current DAC levels at attachment. `CloseAudioReader(reader)` seals that reader at the current settled edge. Power-off, fault and disposal seal all audio readers at the last settled edge. Closed audio batches retain that final edge and remain drainable, including across a new cold session. A consumer can use the final edge to render any remaining held-level interval. Closing one audio reader does not control machine execution.
 
 | Requirement | Contract |
 |---|---|

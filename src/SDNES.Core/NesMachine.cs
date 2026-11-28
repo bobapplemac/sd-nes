@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SDNES.Cartridges;
 using SDNES.Hardware;
+using SDNES.Hardware.Cpu;
 
 namespace SDNES;
 
@@ -19,6 +20,8 @@ public sealed partial class NesMachine : IDisposable
     private double? masterEdgesPerSecond;
     private long pacingStartTimestamp;
     private ulong pacingStartEdge;
+    private long activeExecutionTicks;
+    private long? runningSince;
     private bool disposed;
 
     public NesMachine(int ppuStartupOffset = 0)
@@ -48,6 +51,7 @@ public sealed partial class NesMachine : IDisposable
             throw new InvalidOperationException("Insert an NROM cartridge before powering on.");
 
         motherboard = new Motherboard(insertedCartridge, ppuStartupOffset: ppuStartupOffset);
+        activeExecutionTicks = 0;
         inputSchedule.Clear();
         pendingInputs.Clear();
         latestState = ReadSettledState(Guid.NewGuid(), MachinePowerState.Paused);
@@ -60,6 +64,7 @@ public sealed partial class NesMachine : IDisposable
             return;
 
         runnerGeneration++;
+        StopMeasuringRun();
         CloseObservationSession();
         motherboard = null;
         pendingInputs.Clear();
@@ -75,6 +80,7 @@ public sealed partial class NesMachine : IDisposable
     {
         RequirePowerState(MachinePowerState.Paused);
         RestartPacingClock();
+        runningSince = pacingStartTimestamp;
         latestState = latestState with { PowerState = MachinePowerState.Running };
         long generation = ++runnerGeneration;
         _ = Task.Run(() => RunMasterClock(generation));
@@ -85,6 +91,7 @@ public sealed partial class NesMachine : IDisposable
         if (latestState.PowerState == MachinePowerState.Running)
         {
             runnerGeneration++;
+            StopMeasuringRun();
             latestState = latestState with { PowerState = MachinePowerState.Paused };
         }
     });
@@ -102,28 +109,34 @@ public sealed partial class NesMachine : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         RequirePowerState(MachinePowerState.Paused);
-        for (int edge = 0; edge < count && AdvanceOneEdge(); edge++)
+        return MeasureManualStep(() =>
         {
-        }
-        return latestState;
+            for (int edge = 0; edge < count && AdvanceOneEdge(); edge++)
+            {
+            }
+        });
     });
 
     public MachineState StepCpuCycle() => AdmitControl(() =>
     {
         RequirePowerState(MachinePowerState.Paused);
-        while (AdvanceOneEdge() && !motherboard!.Cpu.CpuCycleBoundary)
+        return MeasureManualStep(() =>
         {
-        }
-        return latestState;
+            while (AdvanceOneEdge() && !motherboard!.Cpu.CpuCycleBoundary)
+            {
+            }
+        });
     });
 
     public MachineState StepPpuDot() => AdmitControl(() =>
     {
         RequirePowerState(MachinePowerState.Paused);
-        while (AdvanceOneEdge() && !motherboard!.Ppu.DotBoundary)
+        return MeasureManualStep(() =>
         {
-        }
-        return latestState;
+            while (AdvanceOneEdge() && !motherboard!.Ppu.DotBoundary)
+            {
+            }
+        });
     });
 
     public ScheduledInput QueueControllerButtons(int port, ControllerButtons buttons, ulong? targetEdge = null)
@@ -151,6 +164,15 @@ public sealed partial class NesMachine : IDisposable
     public MachineControlSnapshot GetControlSnapshot() => AdmitControl(() =>
         new MachineControlSnapshot(latestState, insertedCartridge is not null, masterEdgesPerSecond));
 
+    public MachinePerformanceSnapshot GetPerformanceSnapshot() => AdmitControl(() =>
+    {
+        long runningTicks = runningSince is long started ? Stopwatch.GetTimestamp() - started : 0;
+        // The RP2A03G divider advances on every master edge, including reset and DMA.
+        return new MachinePerformanceSnapshot(latestState.SessionId, latestState.PowerState, latestState.Edge,
+            latestState.Edge / Rp2A03G.MasterTransitionsPerCpuCycle, elapsedPpuDots, generatedVideoFrames,
+            Stopwatch.GetElapsedTime(0, activeExecutionTicks + runningTicks), masterEdgesPerSecond);
+    });
+
     public IReadOnlyList<ScheduledInput> GetInputSchedule() =>
         AdmitControl(() => Array.AsReadOnly(inputSchedule.ToArray()));
 
@@ -158,6 +180,7 @@ public sealed partial class NesMachine : IDisposable
     {
         disposed = true;
         runnerGeneration++;
+        StopMeasuringRun();
         CloseObservationSession();
         motherboard = null;
         pendingInputs.Clear();
@@ -202,6 +225,7 @@ public sealed partial class NesMachine : IDisposable
         }
         catch (UndefinedHardwareSampleException exception)
         {
+            StopMeasuringRun();
             latestState = latestState with
             {
                 PowerState = MachinePowerState.Faulted,
@@ -262,6 +286,27 @@ public sealed partial class NesMachine : IDisposable
     {
         pacingStartTimestamp = Stopwatch.GetTimestamp();
         pacingStartEdge = latestState.Edge;
+    }
+
+    private void StopMeasuringRun()
+    {
+        if (runningSince is long started)
+            activeExecutionTicks += Stopwatch.GetTimestamp() - started;
+        runningSince = null;
+    }
+
+    private MachineState MeasureManualStep(Action step)
+    {
+        long started = Stopwatch.GetTimestamp();
+        try
+        {
+            step();
+            return latestState;
+        }
+        finally
+        {
+            activeExecutionTicks += Stopwatch.GetTimestamp() - started;
+        }
     }
 
     private void RequirePowerState(MachinePowerState required)

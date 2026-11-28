@@ -26,6 +26,10 @@ public sealed record MachineControlSnapshot(
     bool CartridgeInserted,
     double? TargetMasterEdgesPerSecond);
 
+public readonly record struct MachinePerformanceSnapshot(Guid SessionId, MachinePowerState PowerState,
+    ulong MasterTransitions, ulong CpuCycles, ulong PpuDots, ulong GeneratedFrames,
+    TimeSpan ActiveWallTime, double? TargetMasterEdgesPerSecond);
+
 public enum MachineInputKind
 {
     ControllerButtons,

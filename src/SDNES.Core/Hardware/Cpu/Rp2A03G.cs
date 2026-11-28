@@ -20,7 +20,7 @@ internal sealed partial class Rp2A03G(
     Signal out2,
     bool resetReleaseStartsOnGet = true)
 {
-    private const int MasterTransitionsPerCpuCycle = 24;
+    internal const int MasterTransitionsPerCpuCycle = 24;
     private const int M2RisePhase = 9;
     private const int WriteDriveStartPhase = 12;
     private const ushort ApuStatusAddress = 0x4015;

@@ -14,6 +14,8 @@ public sealed partial class NesMachine
     private readonly List<ObservationReader<AudioEvent>> audioReaders = [];
     private ReferenceConfiguration? referenceConfiguration;
     private ulong frameNumber;
+    private ulong elapsedPpuDots;
+    private ulong generatedVideoFrames;
     private AudioLevels settledAudioLevels;
 
     public IReadOnlyList<SignalDescription> GetSignalDescriptions() => AdmitControl(() => SignalCatalog.Descriptions);
@@ -93,11 +95,21 @@ public sealed partial class NesMachine
         return reader;
     });
 
+    // A recording needs the settled stop edge even when the DAC levels were held.
+    public void CloseAudioReader(ObservationReader<AudioEvent> reader) => AdmitControl(() =>
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (audioReaders.Remove(reader))
+            reader.CloseAtEdge(latestState.Edge);
+    });
+
     private void BeginObservationSession(NromCartridge cartridge)
     {
         referenceConfiguration = new ReferenceConfiguration("NTSC NES-001", "NES-CPU-07",
             "RP2A03G", "RP2C02G-0", ppuStartupOffset, cartridge.Variant, cartridge.Mirroring);
         frameNumber = 0;
+        elapsedPpuDots = 0;
+        generatedVideoFrames = 0;
         settledAudioLevels = motherboard!.Cpu.Apu.ChannelLevels;
         SignalCatalog.SampleSettledSignals(motherboard, settledSignals);
     }
@@ -115,7 +127,7 @@ public sealed partial class NesMachine
         foreach (ObservationReader<VideoEvent> reader in videoReaders)
             reader.Dispose();
         foreach (ObservationReader<AudioEvent> reader in audioReaders)
-            reader.Dispose();
+            reader.CloseAtEdge(latestState.Edge);
         traces.Clear();
         videoReaders.Clear();
         audioReaders.Clear();
@@ -129,14 +141,20 @@ public sealed partial class NesMachine
             trace.ObserveEdge(latestState.Edge, settledSignals);
 
         videoReaders.RemoveAll(reader => reader.Closed);
-        if (board.Reset.ResetN.Value && board.Ppu.DotBoundary && board.Ppu.Scanline == 0 && board.Ppu.Dot == 0)
+        if (board.Reset.ResetN.Value && board.Ppu.DotBoundary)
         {
-            frameNumber++;
-            PublishVideo(new VideoEvent(latestState.SessionId, latestState.Edge, frameNumber, VideoEventKind.FrameStart,
-                0, 0, 0, 0, 0, 0));
+            elapsedPpuDots++;
+            if (board.Ppu.Scanline == 0 && board.Ppu.Dot == 0)
+            {
+                frameNumber++;
+                PublishVideo(new VideoEvent(latestState.SessionId, latestState.Edge, frameNumber, VideoEventKind.FrameStart,
+                    0, 0, 0, 0, 0, 0));
+            }
         }
         if (board.Ppu.PixelAtThisEdge is { } pixel)
         {
+            if (pixel is { X: 255, Y: 239 })
+                generatedVideoFrames++;
             PublishVideo(new VideoEvent(latestState.SessionId, latestState.Edge, frameNumber, VideoEventKind.Pixel,
                 board.Ppu.Scanline, board.Ppu.Dot, pixel.X, pixel.Y, pixel.Color, pixel.Emphasis));
         }

@@ -20,7 +20,8 @@ internal sealed class GameWindow : Window
     private readonly Image display = new() { Stretch = Stretch.Uniform, Focusable = true };
     private readonly TextBlock cartridgeLabel = new() { Text = "No cartridge loaded" };
     private readonly TextBlock machineStatus = new();
-    private readonly TextBlock audioStatus = new() { Text = "Audio off" };
+    private readonly GameAudioControls audioControls;
+    private readonly GamePerformanceReadout performance = new();
     private readonly TextBlock presentationLoss = new() { IsVisible = false, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock controllerStatus = new() { Text = "Player 1 · No buttons held" };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
@@ -44,15 +45,9 @@ internal sealed class GameWindow : Window
     private DisplayFrame? displayedFrame;
     private ObservationReader<VideoEvent>? video;
     private VideoFrameAssembler? frameAssembler;
-    private NtscAudioPlayback? audio;
-    private WindowsAudioOutput? windowsAudio;
     private GameControllerInput? controller;
-    private long submittedAudioSamples;
     private ulong droppedVideoRecords;
     private ulong omittedDisplayFrames;
-    private ulong droppedDacRecords;
-    private ulong skippedPcmSamples;
-    private ulong audioQueueOverruns;
     private bool showingPacing;
     private bool closed;
 
@@ -101,9 +96,12 @@ internal sealed class GameWindow : Window
 
         var footer = new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
         footer.Children.Add(machineStatus);
+        footer.Children.Add(performance);
         footer.Children.Add(new TextBlock { Text = "Player 1 · Arrows: move   Z: A   X: B   Enter: Start   Right Shift: Select", TextWrapping = TextWrapping.Wrap });
         footer.Children.Add(controllerStatus);
-        footer.Children.Add(audioStatus);
+        audioControls = new GameAudioControls(this, machine);
+        audioControls.GotFocus += (_, _) => ReleaseController();
+        footer.Children.Add(audioControls);
         footer.Children.Add(presentationLoss);
         footer.Children.Add(message);
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -215,22 +213,8 @@ internal sealed class GameWindow : Window
         machine.PowerOn();
         frameAssembler = new VideoFrameAssembler();
         video = machine.OpenVideoReader((VideoFrameAssembler.Width * VideoFrameAssembler.Height + 1) * 3);
-        audio = new NtscAudioPlayback(machine, capacity: 4096);
         controller = new GameControllerInput(machine, 1);
-        if (OperatingSystem.IsWindows())
-        {
-            try
-            {
-                windowsAudio = new WindowsAudioOutput();
-                audioStatus.Text = "Windows audio ready";
-            }
-            catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
-            {
-                audioStatus.Text = $"Audio device unavailable. {exception.Message}";
-            }
-        }
-        else
-            audioStatus.Text = "Device audio is available on Windows in this build.";
+        audioControls.OpenSession();
     }
 
     private void ToggleRun()
@@ -238,7 +222,7 @@ internal sealed class GameWindow : Window
         if (machine.GetState().PowerState == MachinePowerState.Running)
         {
             machine.Pause();
-            ClearDeviceAudio();
+            audioControls.ClearLiveAudio();
         }
         else
             machine.Start();
@@ -260,33 +244,7 @@ internal sealed class GameWindow : Window
             }
         }
 
-        if (audio is not null)
-        {
-            AudioPlaybackBatch pcm = audio.ReadAvailable();
-            droppedDacRecords = pcm.DroppedCount;
-            skippedPcmSamples += pcm.SkippedBacklogSamples;
-            if (OperatingSystem.IsWindows() && windowsAudio is not null)
-            {
-                if (pcm.Discontinuity)
-                    ClearDeviceAudio();
-                if (snapshot.State.PowerState == MachinePowerState.Running && pcm.Samples.Count != 0 &&
-                    windowsAudio is not null)
-                {
-                    try
-                    {
-                        if (windowsAudio.EnqueueSamples(pcm.Samples))
-                            audioQueueOverruns++;
-                        submittedAudioSamples += pcm.Samples.Count;
-                        audioStatus.Text = $"Windows audio · {submittedAudioSamples:N0} PCM samples submitted";
-                    }
-                    catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
-                    {
-                        ReportAudioFailure(exception);
-                    }
-                }
-            }
-        }
-
+        audioControls.Refresh(snapshot.State.PowerState);
         ShowPresentationLoss();
         ShowMachineState(snapshot);
     }
@@ -298,12 +256,12 @@ internal sealed class GameWindow : Window
             losses.Add($"Video records dropped {droppedVideoRecords:N0}");
         if (omittedDisplayFrames != 0)
             losses.Add($"Display frames omitted {omittedDisplayFrames:N0}");
-        if (droppedDacRecords != 0)
-            losses.Add($"DAC records dropped {droppedDacRecords:N0}");
-        if (skippedPcmSamples != 0)
-            losses.Add($"Stale PCM samples skipped {skippedPcmSamples:N0}");
-        if (audioQueueOverruns != 0)
-            losses.Add($"Windows audio queue overruns {audioQueueOverruns:N0}");
+        if (audioControls.DroppedDacRecords != 0)
+            losses.Add($"DAC records dropped {audioControls.DroppedDacRecords:N0}");
+        if (audioControls.SkippedPcmSamples != 0)
+            losses.Add($"Stale PCM samples skipped {audioControls.SkippedPcmSamples:N0}");
+        if (audioControls.AudioQueueOverruns != 0)
+            losses.Add($"Windows audio queue overruns {audioControls.AudioQueueOverruns:N0}");
         presentationLoss.Text = string.Join(" · ", losses);
         presentationLoss.IsVisible = losses.Count != 0;
     }
@@ -332,6 +290,7 @@ internal sealed class GameWindow : Window
     private void ShowMachineState(MachineControlSnapshot snapshot)
     {
         MachineState state = snapshot.State;
+        performance.Refresh(machine, snapshot);
         bool paused = state.PowerState == MachinePowerState.Paused;
         bool running = state.PowerState == MachinePowerState.Running;
         power.IsEnabled = snapshot.CartridgeInserted;
@@ -348,9 +307,8 @@ internal sealed class GameWindow : Window
         showingPacing = false;
         machineStatus.Text = state.Fault is MachineFault fault
             ? $"Fault at edge {fault.AttemptedEdge:N0} · {fault.Access} · address {fault.Address:X4} · known mask {fault.KnownMask:X2}"
-            : $"{state.PowerState} · Edge {state.Edge:N0} · CPU phase {state.CpuCyclePhase} · PPU {state.Scanline}:{state.Dot}"
-                + (state.ResetAsserted ? " · Reset asserted" : "")
-                + (snapshot.TargetMasterEdgesPerSecond is double rate ? $" · Target {rate:N0} edges/s" : "");
+            : $"Edge {state.Edge:N0} · CPU phase {state.CpuCyclePhase} · PPU {state.Scanline}:{state.Dot}"
+                + (state.ResetAsserted ? " · Reset asserted" : "");
     }
 
     private void ApplyControl(Action action)
@@ -370,7 +328,7 @@ internal sealed class GameWindow : Window
     private void PressControllerKey(object? sender, KeyEventArgs args)
     {
         ControllerButtons button = ButtonForKey(args.Key);
-        if (controller is null || paletteControls.HasKeyboardFocus || button == ControllerButtons.None)
+        if (controller is null || paletteControls.HasKeyboardFocus || audioControls.HasKeyboardFocus || button == ControllerButtons.None)
             return;
         if (heldKeys.Add(args.Key))
         {
@@ -407,15 +365,9 @@ internal sealed class GameWindow : Window
         video = null;
         frameAssembler = null;
         displayedFrame = null;
-        audio?.Dispose();
-        audio = null;
-        if (OperatingSystem.IsWindows())
-            windowsAudio?.Dispose();
-        windowsAudio = null;
-        submittedAudioSamples = 0;
-        droppedVideoRecords = omittedDisplayFrames = droppedDacRecords = skippedPcmSamples = audioQueueOverruns = 0;
+        audioControls.CloseSession();
+        droppedVideoRecords = omittedDisplayFrames = 0;
         ShowPresentationLoss();
-        audioStatus.Text = "Audio off";
         display.Source = null;
         bitmap?.Dispose();
         bitmap = null;
@@ -425,27 +377,6 @@ internal sealed class GameWindow : Window
     {
         string held = input.Buttons == ControllerButtons.None ? "No buttons held" : input.Buttons.ToString();
         controllerStatus.Text = $"Player 1 · {held} · {transition} queued for edge {input.TargetEdge:N0}";
-    }
-
-    private void ClearDeviceAudio()
-    {
-        if (OperatingSystem.IsWindows() && windowsAudio is not null)
-        {
-            try { windowsAudio.Clear(); }
-            catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
-            {
-                ReportAudioFailure(exception);
-            }
-        }
-    }
-
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private void ReportAudioFailure(Exception exception)
-    {
-        WindowsAudioOutput? failedOutput = windowsAudio;
-        windowsAudio = null;
-        audioStatus.Text = $"Audio device stopped. {exception.Message}";
-        failedOutput?.Dispose();
     }
 
     private static ControllerButtons ButtonForKey(Key key) => key switch

@@ -16,8 +16,7 @@ public sealed record DigitalWaveform(
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(signal);
-        if (bit is int selectedBit && (selectedBit < 0 || selectedBit >= signal.Width || selectedBit >= 32))
-            throw new ArgumentOutOfRangeException(nameof(bit));
+        ValidateBit(signal, bit);
 
         var segments = new List<WaveformSegment>();
         TraceRecord? previousSample = null;
@@ -49,26 +48,32 @@ public sealed record DigitalWaveform(
             ulong lastEdge = containsTrigger && sample.Kind == TraceRecordKind.Initial
                 ? sample.Edge
                 : lastObservedEdge;
-            SignalReading reading = sample.Reading;
-            if (bit is int bitIndex)
-            {
-                reading = new SignalReading(
-                    (reading.Value >> bitIndex) & 1,
-                    (reading.DrivenMask >> bitIndex) & 1,
-                    (reading.KnownMask >> bitIndex) & 1,
-                    (reading.ConflictMask >> bitIndex) & 1);
-            }
+            AddSegment(segments, new WaveformSegment(sample.Edge, lastEdge, ProjectBit(sample.Reading, bit)));
+        }
+    }
 
-            // Transitions on other bits need no boundary on the selected lane.
-            if (segments.Count > 0 && sample.Edge > 0 && segments[^1].LastEdge == sample.Edge - 1
-                && segments[^1].Reading == reading)
-            {
-                segments[^1] = segments[^1] with { LastEdge = lastEdge };
-            }
-            else
-            {
-                segments.Add(new WaveformSegment(sample.Edge, lastEdge, reading));
-            }
+    internal static void ValidateBit(SignalDescription signal, int? bit)
+    {
+        if (bit is int selectedBit && (selectedBit < 0 || selectedBit >= signal.Width || selectedBit >= 32))
+            throw new ArgumentOutOfRangeException(nameof(bit));
+    }
+
+    internal static SignalReading ProjectBit(SignalReading reading, int? bit) => bit is int index
+        ? new SignalReading((reading.Value >> index) & 1, (reading.DrivenMask >> index) & 1,
+            (reading.KnownMask >> index) & 1, (reading.ConflictMask >> index) & 1)
+        : reading;
+
+    internal static void AddSegment(List<WaveformSegment> segments, WaveformSegment next)
+    {
+        // Transitions on other bits need no boundary on the selected lane.
+        if (segments.Count > 0 && next.FirstEdge > 0 && segments[^1].LastEdge == next.FirstEdge - 1
+            && segments[^1].Reading == next.Reading)
+        {
+            segments[^1] = segments[^1] with { LastEdge = next.LastEdge };
+        }
+        else
+        {
+            segments.Add(next);
         }
     }
 }

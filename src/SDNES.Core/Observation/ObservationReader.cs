@@ -31,13 +31,29 @@ public sealed class ObservationReader<T> : IDisposable
         {
             if (closed)
                 return;
-            if (records.Count == capacity)
-            {
-                records.Dequeue();
-                droppedCount++;
-            }
-            records.Enqueue(record);
+            Enqueue(record);
         }
+    }
+
+    internal void Publish(ReadOnlySpan<T> settledRecords)
+    {
+        lock (bufferLock)
+        {
+            if (closed)
+                return;
+            foreach (T record in settledRecords)
+                Enqueue(record);
+        }
+    }
+
+    private void Enqueue(T record)
+    {
+        if (records.Count == capacity)
+        {
+            records.Dequeue();
+            droppedCount++;
+        }
+        records.Enqueue(record);
     }
 
     public ObservationBatch<T> ReadAvailable()

@@ -23,6 +23,7 @@ public sealed class TraceCapture : IDisposable
     private readonly ObservationReader<TraceRecord> records;
     private readonly int[] signalIndices;
     private readonly SignalReading[] previousReadings;
+    private readonly TraceRecord[] recordsAtThisEdge;
     private readonly TraceTrigger? trigger;
     private readonly int triggerSignalIndex;
     private SignalReading previousTriggerReading;
@@ -38,6 +39,7 @@ public sealed class TraceCapture : IDisposable
         records = new ObservationReader<TraceRecord>(capacity);
         this.signalIndices = signalIndices;
         previousReadings = new SignalReading[signalIndices.Length];
+        recordsAtThisEdge = new TraceRecord[signalIndices.Length];
         this.trigger = trigger;
 
         if (trigger is not null)
@@ -88,14 +90,19 @@ public sealed class TraceCapture : IDisposable
 
     private void PublishSelected(ulong edge, ReadOnlySpan<SignalReading> readings, TraceRecordKind kind)
     {
+        int recorded = 0;
         for (int selected = 0; selected < signalIndices.Length; selected++)
         {
             int index = signalIndices[selected];
             SignalReading reading = readings[index];
             if (kind != TraceRecordKind.Change || previousReadings[selected] != reading)
-                records.Publish(new TraceRecord(edge, SignalCatalog.Descriptions[index].Id, kind, reading));
+                recordsAtThisEdge[recorded++] = new TraceRecord(edge, SignalCatalog.Descriptions[index].Id, kind, reading);
             previousReadings[selected] = reading;
         }
+
+        // A drain or close must see the whole settled edge, even if the buffer later drops records.
+        if (recorded != 0)
+            records.Publish(recordsAtThisEdge.AsSpan(0, recorded));
     }
 
     private static bool TriggerMatches(TraceTrigger trigger, SignalReading previous, SignalReading current)

@@ -6,6 +6,8 @@ namespace SDNES.Core.Tests.Hardware.Cpu;
 [TestClass]
 public sealed class DmaTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(false, 513)]
     [DataRow(true, 514)]
@@ -298,13 +300,81 @@ public sealed class DmaTests
         }
     }
 
-    private static Motherboard CreateBoard(byte[] instructions, byte? sampleOffset = null)
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public void DmcControllerOverlapExposesTheResumedCpuReadAndTheFirstOutputBit(int romD0)
+    {
+        // The held read is open bus. The DMC address alone selects the controller.
+        Motherboard board = CreateBoard([0xAD, 0x00, 0x40, 0x4C, 0x03, 0x80], 0x16, (byte)romD0);
+        CloseCycle(board);
+        Assert.IsTrue(board.Cpu.DmaGetCycle);
+        board.Controller1!.PressedButtons = ControllerButtons.A;
+        board.Out0.Value = true;
+        board.SettleCpuMemoryPins();
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x8000);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+        Assert.IsFalse(board.Out0.Value);
+
+        var dmc = board.Cpu.Apu.Dmc;
+        dmc.LatchRateControl(0x0F);
+        dmc.LatchSampleLength(2);
+        dmc.LatchReaderEnable(true, writeOnGet: true);
+        for (int byteIndex = 0; byteIndex < 0x16; byteIndex++)
+            dmc.LatchFetchedByte(0);
+        for (int cycle = 0; cycle < 428 + 7 * 54 - 3; cycle++)
+            dmc.ClockCpuBoundary();
+        dmc.LatchDirectLevel(64);
+
+        for (int cycle = 0; cycle < 6; cycle++)
+            CloseCycle(board);
+        Assert.AreEqual(0x4000, board.Cpu.Core.BusAddress);
+        Assert.AreEqual(0x4016, board.Cpu.InternalReadAddress);
+        Assert.AreEqual(0xC016, board.CpuAddress.Value);
+        AdvanceToDataPhase(board);
+        Assert.IsFalse(board.ControllerRead1N.Value);
+        Assert.AreEqual(0xFF, board.CpuData.DrivenMask);
+        Assert.AreEqual(1 ^ romD0, board.CpuData.ConflictMask);
+        byte overlapValue = board.CpuData.Value;
+
+        CloseCycle(board);
+        Assert.IsFalse(dmc.BufferEmpty);
+        Assert.IsTrue(board.ControllerRead1N.Value);
+        Assert.AreEqual(0x4000, board.CpuAddress.Value);
+        Assert.AreEqual(0, board.CpuData.DrivenMask);
+        byte retainedValue = board.CpuData.Value;
+        CloseCycle(board);
+        byte resumedCpuValue = board.Cpu.Core.A;
+        Assert.AreEqual(retainedValue, resumedCpuValue);
+
+        // Observe the DAC just before and after the captured byte's first bit.
+        // The previous byte was zero, so the two bit values give distinct deltas.
+        for (int cycle = 0; cycle < 8 * 54 && !dmc.BufferEmpty; cycle++)
+            CloseCycle(board);
+        Assert.IsTrue(dmc.BufferEmpty);
+        Assert.AreEqual(8, dmc.BitsRemaining);
+        byte levelBeforeBit = dmc.DigitalLevel;
+        for (int cycle = 0; cycle < 54; cycle++)
+            CloseCycle(board);
+        Assert.AreEqual(7, dmc.BitsRemaining);
+        int firstBitDelta = dmc.DigitalLevel - levelBeforeBit;
+        if (romD0 == 1)
+        {
+            Assert.AreEqual(1, resumedCpuValue);
+            Assert.AreEqual(2, firstBitDelta);
+        }
+        TestContext.WriteLine(
+            $"ROM D0 {romD0}, controller D0 1, overlap ${overlapValue:X2}, resumed CPU ${resumedCpuValue:X2}, DMC first-bit delta {firstBitDelta}.");
+    }
+
+    private static Motherboard CreateBoard(byte[] instructions, byte? sampleOffset = null, byte sampleData = 0xBF)
     {
         byte[] program = new byte[16384];
         Array.Fill(program, (byte)0xEA);
         instructions.CopyTo(program, 0);
         if (sampleOffset is byte offsetInPage)
-            program[offsetInPage] = 0xBF;
+            program[offsetInPage] = sampleData;
         for (int offset = 0; offset < 256; offset++)
             program[0x0200 + offset] = (byte)(offset ^ 0x5A);
         program[0x3FFC] = 0x00;

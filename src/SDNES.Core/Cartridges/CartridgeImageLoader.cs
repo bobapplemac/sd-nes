@@ -3,20 +3,25 @@ namespace SDNES.Cartridges;
 public static class CartridgeImageLoader
 {
     private const int HeaderSize = 16;
+    private const string TrailingDataMessage = "The image contains data after its declared CHR-ROM.";
 
     public static NromCartridge Load(ReadOnlySpan<byte> image)
     {
         if (image.Length < HeaderSize)
-            throw new InvalidDataException("The iNES/NES 2.0 header is truncated.");
+            throw TruncatedSection("header");
 
         NromHeader header = ParseHeader(image[..HeaderSize]);
-        int declaredImageLength = HeaderSize + header.PrgSize + header.ChrSize;
-        if (image.Length != declaredImageLength)
-            throw new InvalidDataException(
-                $"The image contains {image.Length} bytes. Its header and declared PRG-ROM and CHR-ROM require {declaredImageLength}.");
+        int chrRomOffset = HeaderSize + header.PrgSize;
+        int declaredImageLength = chrRomOffset + header.ChrSize;
+        if (image.Length < chrRomOffset)
+            throw TruncatedSection("PRG-ROM");
+        if (image.Length < declaredImageLength)
+            throw TruncatedSection("CHR-ROM");
+        if (image.Length > declaredImageLength)
+            throw new InvalidDataException(TrailingDataMessage);
 
         return NromCartridge.Create(header.Variant, header.Mirroring,
-            image.Slice(HeaderSize, header.PrgSize), image[(HeaderSize + header.PrgSize)..]);
+            image[HeaderSize..chrRomOffset], image[chrRomOffset..]);
     }
 
     public static NromCartridge Load(Stream image)
@@ -31,7 +36,7 @@ public static class CartridgeImageLoader
         ReadDeclaredBytes(image, prgRom, "PRG-ROM");
         ReadDeclaredBytes(image, chrRom, "CHR-ROM");
         if (image.ReadByte() != -1)
-            throw new InvalidDataException("The image contains data after its declared CHR-ROM.");
+            throw new InvalidDataException(TrailingDataMessage);
 
         return NromCartridge.Create(header.Variant, header.Mirroring, prgRom, chrRom);
     }
@@ -45,8 +50,10 @@ public static class CartridgeImageLoader
         byte flags7 = header[7];
         int headerFormat = flags7 & 0x0C;
         bool nes20 = headerFormat == 0x08;
-        if (!nes20 && (headerFormat != 0 || header[10..].ContainsAnyExcept((byte)0)))
-            throw new NotSupportedException("The image uses an ambiguous or unsupported legacy header.");
+        if (!nes20 && headerFormat != 0)
+            throw new NotSupportedException("Header byte 7 declares an unsupported iNES format.");
+        if (!nes20 && header[10..].ContainsAnyExcept((byte)0))
+            throw new NotSupportedException("Nonzero legacy header bytes 10–15 make the iNES format ambiguous.");
 
         int mapper = (flags6 >> 4) | (flags7 & 0xF0);
         if (nes20)
@@ -70,8 +77,8 @@ public static class CartridgeImageLoader
         else
             ValidateInesExtensions(header);
 
-        int prgSize = ReadRomSize(header[4], nes20 ? header[9] & 0x0F : 0, NromCartridge.Nrom128PrgSize);
-        int chrSize = ReadRomSize(header[5], nes20 ? header[9] >> 4 : 0, NromCartridge.ChrRomSize);
+        int prgSize = ReadRomSize(header[4], nes20 ? header[9] & 0x0F : 0, NromCartridge.Nrom128PrgSize, "PRG-ROM");
+        int chrSize = ReadRomSize(header[5], nes20 ? header[9] >> 4 : 0, NromCartridge.ChrRomSize, "CHR-ROM");
         NromVariant variant = prgSize switch
         {
             NromCartridge.Nrom128PrgSize => NromVariant.Nrom128,
@@ -117,7 +124,7 @@ public static class CartridgeImageLoader
             throw new NotSupportedException($"NES 2.0 byte 15 declares unsupported expansion device ${header[15]:X2}.");
     }
 
-    private static int ReadRomSize(byte lowSize, int highSize, int unitSize)
+    private static int ReadRomSize(byte lowSize, int highSize, int unitSize, string section)
     {
         if (highSize != 0x0F)
             return ((highSize << 8) | lowSize) * unitSize;
@@ -126,7 +133,7 @@ public static class CartridgeImageLoader
         int exponent = lowSize >> 2;
         int multiplier = (lowSize & 3) * 2 + 1;
         if (exponent >= 31 || multiplier > (int.MaxValue >> exponent))
-            throw new InvalidDataException("The NES 2.0 ROM size exceeds supported image lengths.");
+            throw new InvalidDataException($"The NES 2.0 {section} size exceeds supported image lengths.");
 
         return multiplier << exponent;
     }
@@ -139,9 +146,12 @@ public static class CartridgeImageLoader
         }
         catch (EndOfStreamException exception)
         {
-            throw new InvalidDataException($"The cartridge image has a truncated {section}.", exception);
+            throw TruncatedSection(section, exception);
         }
     }
+
+    private static InvalidDataException TruncatedSection(string section, EndOfStreamException? cause = null) =>
+        new($"The cartridge image has a truncated {section}.", cause);
 
     private readonly record struct NromHeader(NromVariant Variant, NametableMirroring Mirroring, int PrgSize, int ChrSize);
 }

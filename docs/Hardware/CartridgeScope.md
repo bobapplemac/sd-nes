@@ -76,6 +76,8 @@ Check the 16-byte header and magic first. Decode NES 2.0 when byte 7 bits 3–2 
 
 Separate malformed data (bad magic, inconsistent length or invalid sizes/fields) from a valid but unsupported hardware or header variant. Provide the field and reason. The loader validates metadata before constructing a board and copies each payload to its own immutable backing store. Explicit construction names NROM variant and mirroring, checks both lengths and copies input bytes. Compute optional fixture identity over PRG followed by CHR outside hardware selection. [iNES header](https://www.nesdev.org/wiki/INES) · [NES 2.0 header](https://www.nesdev.org/w/index.php?title=NES_2.0&oldid=24464)
 
+The span and stream loaders identify the truncated header, PRG-ROM or CHR-ROM with the same message. Both report surplus bytes after CHR-ROM and identify which chip's size exceeds the supported range. For legacy headers, byte 7's format marker and the reserved bytes 10–15 have separate diagnostics.
+
 NES 2.0 byte 15 uses seven bits for the default expansion-device code. Only $00 and $01 are accepted for the reference configuration. For example, an image declaring $41 reports an unsupported device, and a set D7 reports a malformed field. This distinction affects error reporting. [NES 2.0 default expansion-device field](https://www.nesdev.org/wiki/NES_2.0#Default_Expansion_Device)
 
 ## Standard controllers

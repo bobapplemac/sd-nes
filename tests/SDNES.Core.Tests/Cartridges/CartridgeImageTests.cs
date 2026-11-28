@@ -61,23 +61,16 @@ public sealed class CartridgeImageTests
     }
 
     [TestMethod]
-    [DataRow(1, 0)]
-    [DataRow(2, 1)]
-    public void StreamLoaderReadsShortChunksWithoutSeekingAndReportsTrailingData(int prgBanks, int trailingBytes)
+    [DataRow(1, false)]
+    [DataRow(2, true)]
+    public void StreamLoaderReadsBothFormatsInShortChunksWithoutSeeking(int prgBanks, bool nes20)
     {
-        byte[] image = MakeImage(prgBanks, vertical: true, nes20: prgBanks == 2);
-        using var stream = new ShortReadStream(trailingBytes == 0 ? image : [.. image, 0]);
-        if (trailingBytes != 0)
-        {
-            var error = Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(stream));
-            StringAssert.Contains(error.Message, "after its declared CHR-ROM");
-        }
-        else
-        {
-            NromCartridge cartridge = CartridgeImageLoader.Load(stream);
-            Assert.AreEqual((byte)0x3C, cartridge.PrgRom[^1]);
-            Assert.AreEqual((byte)0x96, cartridge.ChrRom[^1]);
-        }
+        byte[] image = MakeImage(prgBanks, vertical: true, nes20);
+        using var stream = new ShortReadStream(image);
+        NromCartridge cartridge = CartridgeImageLoader.Load(stream);
+
+        Assert.AreEqual((byte)0x3C, cartridge.PrgRom[^1]);
+        Assert.AreEqual((byte)0x96, cartridge.ChrRom[^1]);
         Assert.IsTrue(stream.CanRead);
     }
 
@@ -117,13 +110,52 @@ public sealed class CartridgeImageTests
     }
 
     [TestMethod]
-    public void ImageRejectsMalformedLengthsAndUnsupportedBoards()
+    [DataRow(15, "truncated header")]
+    [DataRow(16 + 16384 - 1, "truncated PRG-ROM")]
+    [DataRow(16 + 16384 + 8192 - 1, "truncated CHR-ROM")]
+    [DataRow(16 + 16384 + 8192 + 1, "after its declared CHR-ROM")]
+    public void SpanAndShortReadingStreamReportTheSameInvalidImageSection(int length, string reason)
     {
         byte[] image = MakeImage(1, vertical: false, nes20: true);
-        Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image[..15]));
-        Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image[..^1]));
-        Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load([.. image, 0]));
+        Array.Resize(ref image, length);
+        using var stream = new ShortReadStream(image);
 
+        InvalidDataException spanError = Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image));
+        InvalidDataException streamError = Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(stream));
+        StringAssert.Contains(spanError.Message, reason);
+        Assert.AreEqual(spanError.Message, streamError.Message);
+        Assert.IsTrue(stream.CanRead);
+    }
+
+    [TestMethod]
+    [DataRow(7, 0x04, "byte 7")]
+    [DataRow(10, 0x01, "bytes 10–15")]
+    public void LegacyHeaderRejectionIdentifiesTheAmbiguousField(int byteIndex, int value, string field)
+    {
+        byte[] image = MakeImage(1, vertical: false, nes20: false);
+        image[byteIndex] = (byte)value;
+
+        NotSupportedException error = Assert.ThrowsExactly<NotSupportedException>(() => CartridgeImageLoader.Load(image));
+        StringAssert.Contains(error.Message, field);
+    }
+
+    [TestMethod]
+    [DataRow(4, 0x0F, 0xFF, "PRG-ROM")]
+    [DataRow(5, 0xF0, 0x7B, "CHR-ROM")]
+    public void Nes20ExponentOverflowIdentifiesTheDeclaredRomChip(int sizeByte, int highSize, int lowSize, string region)
+    {
+        byte[] image = MakeImage(1, vertical: false, nes20: true);
+        image[sizeByte] = (byte)lowSize;
+        image[9] = (byte)highSize;
+
+        InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image));
+        StringAssert.Contains(error.Message, region);
+    }
+
+    [TestMethod]
+    public void ImageRejectsBadMagicAndUnsupportedMapperOrTrainer()
+    {
+        byte[] image = MakeImage(1, vertical: false, nes20: true);
         image[0] = 0;
         Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image));
         image[0] = (byte)'N';
@@ -136,11 +168,6 @@ public sealed class CartridgeImageTests
 
         image[8] = 0x10;
         Assert.ThrowsExactly<NotSupportedException>(() => CartridgeImageLoader.Load(image));
-        image[8] = 0;
-
-        image[4] = 0xFF;
-        image[9] = 0x0F;
-        Assert.ThrowsExactly<InvalidDataException>(() => CartridgeImageLoader.Load(image));
     }
 
     [TestMethod]

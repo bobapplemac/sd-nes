@@ -8,6 +8,41 @@ namespace SDNES.Core.Tests;
 public sealed class ObservationTests
 {
     [TestMethod]
+    public void DecoderTraceSeparatesCpuBusValidityFromM2AndWramSelect()
+    {
+        using var machine = StartMachine([0xEA]);
+        const string cpuBusValid = "Board.CpuBusValid";
+        const string m2 = "Rp2A03G.M2";
+        const string wramChipEnableN = "Board.WramChipEnableN";
+        const string cpuAddress = "Board.CpuAddress";
+        using var trace = machine.CreateTraceCapture([cpuBusValid, m2, wramChipEnableN, cpuAddress], 64);
+        machine.QueueReset(34);
+        Assert.IsNull(machine.StepEdges(81).Fault);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+
+        SignalReading low = new(0, 1, 1, 0);
+        SignalReading high = new(1, 1, 1, 0);
+        AssertDecoderInputs(0, low, default, high);
+        AssertDecoderInputs(24, high, low, high);
+        AssertDecoderInputs(33, high, high, low);
+        AssertDecoderInputs(48, low, default, high);
+        AssertDecoderInputs(72, high, low, high);
+        AssertDecoderInputs(81, high, high, low);
+
+        void AssertDecoderInputs(ulong edge, SignalReading validity, SignalReading m2Level, SignalReading wramSelect)
+        {
+            Assert.AreEqual(0U, ReadAt(cpuAddress, edge).Value);
+            Assert.AreEqual(validity, ReadAt(cpuBusValid, edge));
+            Assert.AreEqual(m2Level, ReadAt(m2, edge));
+            Assert.AreEqual(wramSelect, ReadAt(wramChipEnableN, edge));
+        }
+
+        SignalReading ReadAt(string signalId, ulong edge) => batch.Records.Last(record =>
+            record.SignalId == signalId && record.Edge <= edge).Reading;
+    }
+
+    [TestMethod]
     public void IndexedReadAndModifyExposeComputedAddressSeparatelyFromPreparedBusCycles()
     {
         using var machine = StartMachine(

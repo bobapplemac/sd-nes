@@ -12,6 +12,7 @@ internal static class SignalCatalog
         Wire("Board.ResetN", board => board.Reset.ResetN, activeLow: true),
         Address("Board.CpuAddress", 16, board => board.CpuAddress),
         Bus("Board.CpuData", board => board.CpuData),
+        Wire("Board.CpuBusValid", board => board.CpuBusValid),
         Wire("Board.WramChipEnableN", board => board.WramChipEnableN, activeLow: true),
         Wire("Board.PpuCpuChipSelectN", board => board.PpuCpuChipSelectN, activeLow: true),
         Wire("Board.CartridgeRomSelectN", board => board.CartridgeRomSelectN, activeLow: true),

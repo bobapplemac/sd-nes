@@ -127,20 +127,7 @@ public sealed class PresentationTests
     [TestMethod]
     public void AudioPlaybackRestartsAtTheFirstSurvivingLevelAndClosesWithItsSession()
     {
-        using var machine = new NesMachine();
-        byte[] program =
-        [
-            0xA9, 0x10, 0x8D, 0x11, 0x40,
-            0xA9, 0x20, 0x8D, 0x11, 0x40,
-            0xA9, 0x30, 0x8D, 0x11, 0x40,
-            0x4C, 0x0F, 0x80
-        ];
-        var prg = new byte[16_384];
-        program.CopyTo(prg, 0);
-        prg[0x3FFD] = 0x80;
-        machine.InsertCartridge(NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal,
-            prg, new byte[8_192]));
-        machine.PowerOn();
+        using var machine = StartDmcLevelWrites();
         using var playback = new NtscAudioPlayback(machine, capacity: 1);
         using ObservationReader<AudioEvent> reference = machine.OpenAudioReader(8);
         AudioPlaybackBatch initial = playback.ReadAvailable();
@@ -157,6 +144,7 @@ public sealed class PresentationTests
         AudioPlaybackBatch recovered = playback.ReadAvailable();
         Assert.IsTrue(recovered.Discontinuity);
         Assert.AreEqual(2UL, recovered.DroppedCount);
+        Assert.AreEqual(0UL, recovered.SkippedBacklogSamples);
         CollectionAssert.AreEqual(expected.ResampleThrough(boundary.Edge, []).ToArray(), recovered.Samples.ToArray());
         Assert.AreEqual((float)NesAudioMixer.Mix(survivingLevel), recovered.Samples.Single());
 
@@ -178,5 +166,56 @@ public sealed class PresentationTests
         AudioPlaybackBatch disposed = freshPlayback.ReadAvailable();
         Assert.IsTrue(disposed.Closed);
         Assert.HasCount(0, disposed.Samples);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AudioPlaybackReportsStalePcmBacklogWithOrWithoutNewDacRecords(bool drainDacChangesFirst)
+    {
+        using var machine = StartDmcLevelWrites();
+        using var playback = new NtscAudioPlayback(machine, capacity: 8, maximumSamplesPerDrain: 2);
+        using ObservationReader<AudioEvent> reference = machine.OpenAudioReader(8);
+        Assert.HasCount(1, playback.ReadAvailable().Samples);
+        machine.StepEdges(800);
+        if (drainDacChangesFirst)
+            Assert.HasCount(0, playback.ReadAvailable().Samples);
+
+        machine.StepEdges(5_200);
+        AudioEvent finalDacState = reference.ReadAvailable().Records[^1];
+        Assert.AreEqual((byte)0x30, finalDacState.Dmc);
+        float expected = (float)NesAudioMixer.Mix(finalDacState);
+        AudioPlaybackBatch recovered = playback.ReadAvailable();
+        Assert.IsTrue(recovered.Discontinuity);
+        Assert.AreEqual(0UL, recovered.DroppedCount);
+        Assert.AreEqual(6UL, recovered.SkippedBacklogSamples);
+        Assert.AreEqual(expected, recovered.Samples.Single());
+
+        machine.StepEdges(894);
+        Assert.HasCount(0, playback.ReadAvailable().Samples);
+        machine.StepEdges(1);
+        AudioPlaybackBatch next = playback.ReadAvailable();
+        Assert.IsFalse(next.Discontinuity);
+        Assert.AreEqual(0UL, next.SkippedBacklogSamples);
+        Assert.AreEqual(expected, next.Samples.Single());
+    }
+
+    private static NesMachine StartDmcLevelWrites()
+    {
+        var prg = new byte[16_384];
+        byte[] program =
+        [
+            0xA9, 0x10, 0x8D, 0x11, 0x40,
+            0xA9, 0x20, 0x8D, 0x11, 0x40,
+            0xA9, 0x30, 0x8D, 0x11, 0x40,
+            0x4C, 0x0F, 0x80
+        ];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var machine = new NesMachine();
+        machine.InsertCartridge(NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal,
+            prg, new byte[8_192]));
+        machine.PowerOn();
+        return machine;
     }
 }

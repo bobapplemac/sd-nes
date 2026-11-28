@@ -39,11 +39,21 @@ public sealed class NtscAudioResampler
     }
 
     public int SampleRate { get; }
+    internal AudioEvent RetainedLevels => retainedLevels;
+
+    private ulong SampleRateNumerator => (ulong)SampleRate * MasterEdgesDenominator;
+
+    internal ulong CountPendingSamples(ulong endEdge)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(endEdge, lastProcessedEdge);
+        UInt128 endSample = (UInt128)(endEdge - startEdge) * SampleRateNumerator / MasterEdgesNumerator;
+        return (ulong)(endSample + 1 - emittedSampleCount);
+    }
 
     // The caller supplies every channel change after the prior edge, through the inclusive end edge.
     public IReadOnlyList<float> ResampleThrough(ulong endEdge, ReadOnlySpan<AudioEvent> changes)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(endEdge, lastProcessedEdge);
+        int newSampleCount = checked((int)CountPendingSamples(endEdge));
         ulong previousChangeEdge = lastProcessedEdge;
         foreach (AudioEvent change in changes)
         {
@@ -52,9 +62,7 @@ public sealed class NtscAudioResampler
             previousChangeEdge = change.Edge;
         }
 
-        ulong sampleRateNumerator = (ulong)SampleRate * MasterEdgesDenominator;
-        UInt128 endSample = (UInt128)(endEdge - startEdge) * sampleRateNumerator / MasterEdgesNumerator;
-        int newSampleCount = checked((int)(endSample + 1 - emittedSampleCount));
+        ulong sampleRateNumerator = SampleRateNumerator;
         var samples = new float[newSampleCount];
         int nextChange = 0;
         for (int sample = 0; sample < samples.Length; sample++)

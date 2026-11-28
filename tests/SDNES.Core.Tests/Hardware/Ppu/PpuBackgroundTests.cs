@@ -67,6 +67,40 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    public void RenderingPpuDataReadCurrentlyLeavesTheNextPatternAddressIntact()
+    {
+        byte[] chr = new byte[8192];
+        chr[0x00FF] = 0x80; // Distinguish the earlier AD byte used as a low address.
+        var fixture = new PpuFixture(chrRom: chr);
+        fixture.AdvanceDots(261 * 341 + 1);
+        WritePpuByte(fixture, 0x23C7, 0xFF);
+        fixture.WriteRegister(5, 0);
+        fixture.WriteRegister(5, 0);
+        fixture.WriteRegister(1, 0x0A);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 223);
+        Assert.AreEqual(0, fixture.Ppu.Scanline);
+        Assert.AreEqual(223, fixture.Ppu.Dot);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        fixture.ReadRegister(7);
+
+        fixture.AdvanceDots(5);
+        Assert.AreEqual(228, fixture.Ppu.Dot);
+        Assert.AreEqual((ushort)0x23C7, fixture.Board.PpuMemoryAddress.Value);
+        Assert.IsFalse(fixture.Board.PpuReadN.Value);
+        Assert.AreEqual((byte)0xFF, fixture.Board.PpuAddressData.Value);
+
+        fixture.AdvanceDots(1);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        Assert.IsTrue(fixture.Board.PpuReadN.Value);
+        Assert.AreEqual((ushort)0x0001, fixture.Board.PpuMemoryAddress.Value);
+        fixture.AdvanceDots(1);
+        Assert.IsFalse(fixture.Board.PpuAle.Value);
+        Assert.IsFalse(fixture.Board.PpuReadN.Value);
+        Assert.AreEqual((ushort)0x0001, fixture.Board.PpuMemoryAddress.Value);
+        Assert.AreEqual((byte)0, fixture.Board.PpuAddressData.Value);
+    }
+
+    [TestMethod]
     public void RenderingPpuDataWriteUsesTheLowAddressInsteadOfTheCpuByte()
     {
         var fixture = new PpuFixture();

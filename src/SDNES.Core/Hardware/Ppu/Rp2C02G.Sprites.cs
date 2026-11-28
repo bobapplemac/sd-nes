@@ -33,6 +33,16 @@ internal sealed partial class Rp2C02G
     public byte SpriteFetchTile => spriteFetchTile;
     public byte ReadPhysicalSecondaryOam(int address) => secondaryOam[address];
 
+    public SpriteOutputRegisters ReadSpriteOutputRegisters(int slot)
+    {
+        SpriteOutputUnit sprite = spriteOutputUnits[slot];
+        return new SpriteOutputRegisters(sprite.Active, sprite.SpriteZero, sprite.XCounter,
+            sprite.Attributes, sprite.PatternLow, sprite.PatternHigh);
+    }
+
+    public readonly record struct SpriteOutputRegisters(
+        bool Active, bool SpriteZero, byte XCounter, byte Attributes, byte PatternLow, byte PatternHigh);
+
     private byte SampleOamData() => RenderingAddressingActive ? oamReadLatch : primaryOam[OamAddress];
 
     private void ClockSpriteEvaluationAndFetch()

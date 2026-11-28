@@ -95,6 +95,7 @@ internal static class SignalCatalog
         Counter("Rp2C02G.SpriteFetchSlot", 3, board => (uint)board.Ppu.SpriteFetchSlot),
         Counter("Rp2C02G.SpriteFetchY", 8, board => board.Ppu.SpriteFetchY),
         Counter("Rp2C02G.SpriteFetchTile", 8, board => board.Ppu.SpriteFetchTile),
+        .. SpriteOutputSignals(),
         Counter("Rp2C02G.v", 15, board => board.Ppu.CurrentVramAddress),
         Counter("Rp2C02G.t", 15, board => board.Ppu.TemporaryVramAddress),
         Counter("Rp2C02G.FineX", 3, board => board.Ppu.FineX),
@@ -265,4 +266,19 @@ internal static class SignalCatalog
     private static SignalSource ControllerShiftRegister(string id, Func<Motherboard, StandardController?> controller) =>
         new(new SignalDescription(id, 8, SignalKind.RegisterOrCounter, false), board =>
             controller(board) is StandardController pad ? new SignalReading(pad.ShiftRegister, 0, 0xFF, 0) : default);
+
+    private static IEnumerable<SignalSource> SpriteOutputSignals()
+    {
+        for (int slot = 0; slot < 8; slot++)
+        {
+            int outputSlot = slot;
+            string id = $"Rp2C02G.SpriteOutput{outputSlot}";
+            yield return Counter($"{id}.Active", 1, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).Active ? 1U : 0U);
+            yield return Counter($"{id}.SpriteZero", 1, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).SpriteZero ? 1U : 0U);
+            yield return Counter($"{id}.XCounter", 8, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).XCounter);
+            yield return Counter($"{id}.Attributes", 8, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).Attributes);
+            yield return Counter($"{id}.PatternLow", 8, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).PatternLow);
+            yield return Counter($"{id}.PatternHigh", 8, board => board.Ppu.ReadSpriteOutputRegisters(outputSlot).PatternHigh);
+        }
+    }
 }

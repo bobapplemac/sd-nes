@@ -394,6 +394,7 @@ public sealed class ObservationTests
     {
         var chr = new byte[8_192];
         chr[0x10] = 0x80; // Tile 1, row 0, leftmost pixel opaque.
+        chr[0x18] = 0x40; // High plane is opaque one pixel later.
         using var machine = StartMachine(
         [
             0x2C, 0x02, 0x20, 0x10, 0xFB,
@@ -435,6 +436,17 @@ public sealed class ObservationTests
         const string wrapped = "Rp2C02G.PrimaryOamScanWrapped";
         Assert.AreEqual(1U, machine.GetSnapshot(wrapped).Signals[wrapped].Value);
 
+        const string outputActive = "Rp2C02G.SpriteOutput0.Active";
+        const string outputSpriteZero = "Rp2C02G.SpriteOutput0.SpriteZero";
+        const string xCounter = "Rp2C02G.SpriteOutput0.XCounter";
+        const string attributes = "Rp2C02G.SpriteOutput0.Attributes";
+        const string patternLow = "Rp2C02G.SpriteOutput0.PatternLow";
+        const string patternHigh = "Rp2C02G.SpriteOutput0.PatternHigh";
+        const string otherSpriteZero = "Rp2C02G.SpriteOutput1.SpriteZero";
+        const string otherPatternLow = "Rp2C02G.SpriteOutput1.PatternLow";
+        using TraceCapture spriteOutput = machine.CreateTraceCapture(
+            [outputActive, outputSpriteZero, xCounter, attributes, patternLow, patternHigh], 64);
+
         AdvanceTo(3, 261);
         const string slot = "Rp2C02G.SpriteFetchSlot";
         const string fetchY = "Rp2C02G.SpriteFetchY";
@@ -445,16 +457,38 @@ public sealed class ObservationTests
         Assert.AreEqual(3U, fetch[fetchY].Value);
         Assert.AreEqual(1U, fetch[fetchTile].Value);
         Assert.AreEqual(0x10U, fetch[address].Value);
+        Assert.AreEqual(0U, machine.GetSnapshot(patternLow).Signals[patternLow].Value);
         AdvanceTo(3, 265);
         Assert.AreEqual(new SignalReading(1, 0, 7, 0), machine.GetSnapshot(slot).Signals[slot]);
+        var loadedOutput = machine.GetSnapshot(outputActive, outputSpriteZero, xCounter, attributes,
+            patternLow, patternHigh, otherSpriteZero, otherPatternLow).Signals;
+        Assert.AreEqual(new SignalReading(1, 0, 1, 0), loadedOutput[outputActive]);
+        Assert.AreEqual(new SignalReading(1, 0, 1, 0), loadedOutput[outputSpriteZero]);
+        Assert.AreEqual(new SignalReading(1, 0, 0xFF, 0), loadedOutput[attributes]);
+        Assert.AreEqual(new SignalReading(6, 0, 0xFF, 0), loadedOutput[xCounter]);
+        Assert.AreEqual(new SignalReading(0x80, 0, 0xFF, 0), loadedOutput[patternLow]);
+        Assert.AreEqual(new SignalReading(0x40, 0, 0xFF, 0), loadedOutput[patternHigh]);
+        Assert.AreEqual(0U, loadedOutput[otherSpriteZero].Value);
+        Assert.AreEqual(0U, loadedOutput[otherPatternLow].Value);
 
         using ObservationReader<VideoEvent> video = machine.OpenVideoReader(16);
+        AdvanceTo(4, 6);
+        var readyToShift = machine.GetSnapshot(xCounter, patternLow, patternHigh).Signals;
+        Assert.AreEqual(0U, readyToShift[xCounter].Value);
+        Assert.AreEqual(0x80U, readyToShift[patternLow].Value);
+        Assert.AreEqual(0x40U, readyToShift[patternHigh].Value);
         AdvanceTo(4, 7);
         ObservationBatch<VideoEvent> pixels = video.ReadAvailable();
         Assert.AreEqual(0UL, pixels.DroppedCount);
         VideoEvent spritePixel = pixels.Records.Single(record => record.Kind == VideoEventKind.Pixel && record.X == 6);
         Assert.AreEqual((byte)4, spritePixel.Y);
         Assert.AreEqual((byte)0x29, spritePixel.PaletteCode);
+        ObservationBatch<TraceRecord> outputChanges = spriteOutput.ReadAvailable();
+        Assert.AreEqual(0UL, outputChanges.DroppedCount);
+        Assert.AreEqual(0U, outputChanges.Records.Single(record => record.SignalId == patternLow
+            && record.Edge == spritePixel.Edge).Reading.Value);
+        Assert.AreEqual(0x80U, outputChanges.Records.Single(record => record.SignalId == patternHigh
+            && record.Edge == spritePixel.Edge).Reading.Value);
 
         void AdvanceTo(int scanline, int dot)
         {

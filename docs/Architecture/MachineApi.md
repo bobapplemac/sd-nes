@@ -69,6 +69,8 @@ Trace sprite evaluation with `Rp2C02G.OamDataLatch` and `Rp2C02G.SecondaryOamEva
 
 `SpriteEvaluationStartAddress`, `SpriteCopyBytesRemaining` and `PrimaryOamScanWrapped` show the evaluator's progress. `SpriteOverflowCandidateFound` and `SpriteOverflowCopyBytesRemaining` show the comparison and continuation after secondary OAM fills. During dots 257–320 on a rendering scanline, compare `SpriteFetchSlot`, `SpriteFetchY` and `SpriteFetchTile` with the pattern address on the memory port. The fetch observations retain their last values beyond that window.
 
+`Rp2C02G.SpriteOutput0` through `Rp2C02G.SpriteOutput7` expose each output unit's `Active`, `SpriteZero`, `Attributes`, `XCounter`, `PatternLow` and `PatternHigh` fields. Follow X and attributes from secondary OAM and the pattern bytes from CHR-ROM into the selected output unit. On visible dots with rendering enabled, an active unit counts down X before shifting its pattern. The video stream carries the pixel selected before that dot's shift. A snapshot at the same edge shows the output registers after the shift. Inactive units retain raw register contents and do not contribute pixels.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

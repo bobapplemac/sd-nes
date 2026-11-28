@@ -37,6 +37,7 @@ internal sealed partial class Rp2C02G
     public byte FineX => fineX;
     public bool SecondScrollWrite => secondScrollWrite;
     public byte VramReadBuffer => vramReadBuffer;
+    public byte CpuIoLatchValue => ReadCpuIoLatch();
 
     public void SampleCpuPortPins(ulong masterTransition)
     {

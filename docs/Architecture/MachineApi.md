@@ -45,6 +45,8 @@ Trace controller reads with `Rp2A03G.Out0`, `Rp2A03G.ControllerRead1N` and `Rp2A
 
 Trace the DMC timer with `Apu.DmcReloadPeriodCpuCycles`, `Apu.DmcTimerCyclesRemaining` and `Apu.DmcBitsRemaining`. The first value follows the programmed $4010 rate. The second and third show the live divider and where the output unit is in its eight-bit sequence. They are read-only views of APU state and use the same settled edge indices as the bus observations.
 
+Trace PPU register accesses with `Rp2C02G.SecondScrollWrite`, `Rp2C02G.CpuIoLatchValue` and `Rp2C02G.VramReadBuffer`. The I/O latch reports the value after applying the existing retention interval without refreshing it. The VRAM read buffer changes when memory supplies a byte. The raster observations include `Rp2C02G.DotPhase`, `Rp2C02G.OddFrame`, `Rp2C02G.RenderingEnabled` and `Rp2C02G.RegisterWarmupComplete`. `RenderingEnabled` exposes the effective renderer state alongside the written PPUMASK bits.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

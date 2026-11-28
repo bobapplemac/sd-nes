@@ -101,6 +101,50 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void PpuTraceSeparatesTheCpuIoLatchFromTheVramReadBuffer()
+    {
+        byte[] program =
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB,       // Wait for the first vblank.
+            0x2C, 0x02, 0x20, 0x10, 0xFB,       // Wait for vblank after register warmup.
+            0xA9, 0x20, 0x8D, 0x06, 0x20,       // Set the high VRAM address byte.
+            0xA9, 0x00, 0x8D, 0x06, 0x20,       // Commit $2000.
+            0xA9, 0x5A, 0x8D, 0x07, 0x20,       // Write CIRAM $2000.
+            0xA9, 0x20, 0x8D, 0x06, 0x20,
+            0xA9, 0x00, 0x8D, 0x06, 0x20,       // Address $2000 again.
+            0xAD, 0x07, 0x20, 0x85, 0x02,       // Save the old read buffer to WRAM.
+            0xAD, 0x07, 0x20, 0x85, 0x03,       // Save the refilled byte to WRAM.
+            0x4C, 0x2D, 0x80                    // JMP $802D
+        ];
+        using var machine = StartMachine(program);
+        const string ioLatch = "Rp2C02G.CpuIoLatchValue";
+        const string readBuffer = "Rp2C02G.VramReadBuffer";
+        const string secondWrite = "Rp2C02G.SecondScrollWrite";
+        const string warmup = "Rp2C02G.RegisterWarmupComplete";
+        Assert.AreEqual(0U, machine.GetSnapshot(warmup).Signals[warmup].Value);
+        machine.StepEdges(1_340_000);
+        Assert.AreEqual(1U, machine.GetSnapshot(warmup).Signals[warmup].Value);
+        using TraceCapture trace = machine.CreateTraceCapture([ioLatch, readBuffer, secondWrite], 64);
+        machine.StepEdges(60_000);
+
+        var batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord refill = batch.Records.Single(record => record.SignalId == readBuffer && record.Reading.Value == 0x5A);
+        TraceRecord cpuRead = batch.Records.Last(record => record.SignalId == ioLatch && record.Reading.Value == 0x5A);
+        Assert.IsGreaterThan(refill.Edge, cpuRead.Edge);
+        CollectionAssert.AreEqual(new uint[] { 0, 1, 0, 1, 0 }, batch.Records
+            .Where(record => record.SignalId == secondWrite).Select(record => record.Reading.Value).ToArray());
+        CollectionAssert.AreEqual(new byte[] { 0, 0x5A }, machine.InspectPhysicalMemory(MemoryRegion.Wram, 2, 2).Bytes.ToArray());
+
+        MachineSnapshot snapshot = machine.GetSnapshot(ioLatch, readBuffer);
+        Assert.AreEqual(0x5AU, snapshot.Signals[ioLatch].Value);
+        Assert.AreEqual(0U, snapshot.Signals[readBuffer].Value);
+        machine.StepEdges(2_858_944); // Deterministic PPU I/O retention interval in master transitions.
+        Assert.AreEqual(0U, machine.GetSnapshot(ioLatch).Signals[ioLatch].Value);
+        Assert.AreEqual(0x5AU, snapshot.Signals[ioLatch].Value);
+    }
+
+    [TestMethod]
     public void TraceTriggerRecordsKnownDriverMaskAndKeepsEachReadersOverrunIndependent()
     {
         using var machine = StartMachine([0x4C, 0, 0x80]);

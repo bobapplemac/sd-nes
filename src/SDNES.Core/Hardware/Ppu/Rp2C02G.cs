@@ -33,6 +33,7 @@ internal sealed partial class Rp2C02G
 
     public int Scanline { get; private set; }
     public int Dot { get; private set; }
+    public int DotPhase => dotPhase;
     public bool OddFrame { get; private set; }
     public bool DotBoundary { get; private set; }
     public bool RegisterWarmupComplete { get; private set; }

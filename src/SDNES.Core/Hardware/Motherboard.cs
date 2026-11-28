@@ -1,3 +1,5 @@
+using SDNES.Hardware.Cpu;
+
 namespace SDNES.Hardware;
 
 internal sealed class Motherboard
@@ -19,6 +21,8 @@ internal sealed class Motherboard
     public Signal WramChipEnableN { get; } = new() { Value = true };
     public Signal PpuCpuChipSelectN { get; } = new() { Value = true };
     public Signal CartridgeRomSelectN { get; } = new() { Value = true };
+    public Signal NmiN { get; } = new() { Value = true };
+    public Signal CartridgeIrqN { get; } = new() { Value = true };
 
     public AddressBus16 PpuUpperAddress { get; } = new();
     public DataBus8 PpuAddressData { get; } = new();
@@ -31,10 +35,13 @@ internal sealed class Motherboard
 
     public Mb8416A Wram { get; }
     public Mb8416A Ciram { get; }
+    public Rp2A03G Cpu { get; }
 
     public Motherboard()
     {
         var ground = new Signal();
+        Cpu = new Rp2A03G(Oscillator.Clock, Reset.ResetN, NmiN, CartridgeIrqN, CpuAddress,
+            CpuData, CpuRead, M2, M2Driven, CpuBusValid);
         cpuAddressDecoder = new CpuAddressDecoder(
             CpuAddress, M2, M2Driven, CpuBusValid,
             WramChipEnableN, PpuCpuChipSelectN, CartridgeRomSelectN);
@@ -42,6 +49,27 @@ internal sealed class Motherboard
 
         ppuAddressLatch = new Sn74Ls373AddressLatch(PpuAddressData, PpuAle, latchedPpuLowAddress);
         Ciram = new Mb8416A(ciramAddress, PpuAddressData, CiramChipEnableN, PpuReadN, PpuWriteN);
+    }
+
+    public void StepClockEdge()
+    {
+        Oscillator.AdvanceMasterTransition();
+        Cpu.ClockCpuOnMasterEdge();
+        if (Cpu.ExternalTransferCompleted)
+            CpuData.RetainCompletedTransfer();
+
+        Cpu.DriveCpuBusPins();
+        SettleCpuMemoryPins();
+
+        if (Cpu.CpuCycleBoundary)
+        {
+            AdvanceSharedResetAtCpuBoundary();
+            if (Cpu.SampleResetLine())
+            {
+                Cpu.DriveCpuBusPins();
+                SettleCpuMemoryPins();
+            }
+        }
     }
 
     public void SettleCpuMemoryPins()

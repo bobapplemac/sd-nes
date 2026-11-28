@@ -21,6 +21,8 @@ internal sealed partial class Rp2C02G
 
     private int SpriteHeight => (Control & 0x20) == 0 ? 8 : 16;
 
+    public byte OamDataLatch => oamReadLatch;
+    public int SecondaryOamEvaluationWriteIndex => secondaryWriteAddress;
     public byte ReadPhysicalSecondaryOam(int address) => secondaryOam[address];
 
     private byte SampleOamData() => RenderingAddressingActive ? oamReadLatch : primaryOam[OamAddress];

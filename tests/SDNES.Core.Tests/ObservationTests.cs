@@ -20,7 +20,9 @@ public sealed class ObservationTests
         }
         Assert.AreEqual(8U, observed.GetSnapshot("Rp2C02G.PPUMASK").Signals["Rp2C02G.PPUMASK"].Value);
 
-        string[] selected = ["Board.CpuData", "Rp2C02G.v", "Rp2C02G.ALE", "Rp2A03G.NmiN"];
+        const string oamDataLatch = "Rp2C02G.OamDataLatch";
+        const string secondaryWriteIndex = "Rp2C02G.SecondaryOamEvaluationWriteIndex";
+        string[] selected = ["Board.CpuData", "Rp2C02G.v", "Rp2C02G.ALE", "Rp2A03G.NmiN", oamDataLatch, secondaryWriteIndex];
         using TraceCapture observedTrace = observed.CreateTraceCapture(selected, 1_048);
         MachineSnapshot before = observed.GetSnapshot(selected);
         PhysicalMemoryRead oam = observed.InspectPhysicalMemory(MemoryRegion.PrimaryOam, 7, 12);
@@ -35,9 +37,18 @@ public sealed class ObservationTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => observed.InspectPhysicalMemory(MemoryRegion.Wram, 1, int.MaxValue));
 
         using TraceCapture controlTrace = control.CreateTraceCapture(selected, 1_048);
-        observed.StepEdges(300);
-        control.StepEdges(300);
-        CollectionAssert.AreEqual(controlTrace.ReadAvailable().Records.ToArray(), observedTrace.ReadAvailable().Records.ToArray());
+        // Cross into the next line to see secondary OAM clear and the first evaluation writes.
+        observed.StepEdges(1_200);
+        control.StepEdges(1_200);
+        ObservationBatch<TraceRecord> observedBatch = observedTrace.ReadAvailable();
+        ObservationBatch<TraceRecord> controlBatch = controlTrace.ReadAvailable();
+        Assert.AreEqual(0UL, observedBatch.DroppedCount);
+        Assert.AreEqual(0UL, controlBatch.DroppedCount);
+        CollectionAssert.AreEqual(controlBatch.Records.ToArray(), observedBatch.Records.ToArray());
+        Assert.IsTrue(observedBatch.Records.Any(record => record.SignalId == oamDataLatch
+            && record.Reading == new SignalReading(0xFF, 0, 0xFF, 0)));
+        Assert.IsTrue(observedBatch.Records.Any(record => record.SignalId == secondaryWriteIndex
+            && record.Reading == new SignalReading(1, 0, 0x3F, 0)));
         Assert.AreEqual(1_440_000UL, before.State.Edge);
         Assert.IsTrue(before.Signals.ContainsKey("Rp2C02G.v"));
     }

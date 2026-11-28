@@ -49,6 +49,8 @@ For either pulse channel, select `TimerPeriod`, `TimerDivider`, `DutyIndex` and 
 
 Trace PPU register accesses with `Rp2C02G.SecondScrollWrite`, `Rp2C02G.CpuIoLatchValue` and `Rp2C02G.VramReadBuffer`. The I/O latch reports the value after applying the existing retention interval without refreshing it. The VRAM read buffer changes when memory supplies a byte. The raster observations include `Rp2C02G.DotPhase`, `Rp2C02G.OddFrame`, `Rp2C02G.RenderingEnabled` and `Rp2C02G.RegisterWarmupComplete`. `RenderingEnabled` exposes the effective renderer state alongside the written PPUMASK bits.
 
+Trace sprite evaluation with `Rp2C02G.OamDataLatch` and `Rp2C02G.SecondaryOamEvaluationWriteIndex`. The latch records the sprite unit's OAM byte. The six-bit index is the evaluator's next secondary write position, with 32 denoting a full buffer. Use `InspectPhysicalMemory` to read the stored primary or secondary bytes at the same settled boundary.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

@@ -56,6 +56,8 @@ internal static class SignalCatalog
         Counter("Rp2C02G.PPUCTRL", 8, board => board.Ppu.Control),
         Counter("Rp2C02G.PPUMASK", 8, board => board.Ppu.Mask),
         Counter("Rp2C02G.OAMADDR", 8, board => board.Ppu.OamAddress),
+        Counter("Rp2C02G.OamDataLatch", 8, board => board.Ppu.OamDataLatch),
+        Counter("Rp2C02G.SecondaryOamEvaluationWriteIndex", 6, board => (uint)board.Ppu.SecondaryOamEvaluationWriteIndex),
         Counter("Rp2C02G.v", 15, board => board.Ppu.CurrentVramAddress),
         Counter("Rp2C02G.t", 15, board => board.Ppu.TemporaryVramAddress),
         Counter("Rp2C02G.FineX", 3, board => board.Ppu.FineX),

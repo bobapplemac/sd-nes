@@ -8,6 +8,10 @@ internal sealed class TriangleChannel
     private ushort timerDivider;
 
     public LengthCounter Length { get; } = new();
+    public ushort TimerPeriod => timerPeriod;
+    public ushort TimerDivider => timerDivider;
+    public byte LinearReloadValue => linearReloadValue;
+    public bool LinearReloadPending => linearReloadPending;
     public byte LinearCounter { get; private set; }
     public byte SequenceIndex { get; private set; }
     public byte DigitalLevel => SequenceIndex < 16 ? (byte)(15 - SequenceIndex) : (byte)(SequenceIndex - 16);

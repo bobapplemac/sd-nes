@@ -304,6 +304,88 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void TriangleObservationFollowsQuarterFrameReloadToTheFirstDacStep()
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x04, 0x8D, 0x15, 0x40,        // Enable the triangle length counter.
+            0xA9, 0x02, 0x8D, 0x08, 0x40,        // Linear reload value 2, halt clear.
+            0xA9, 0x03, 0x8D, 0x0A, 0x40,        // Timer period 3.
+            0xA9, 0x18, 0x8D, 0x0B, 0x40,        // Length 2, request linear reload.
+            0x4C, 0x14, 0x80
+        ]);
+        const string divider = "Apu.Triangle.TimerDivider";
+        const string reload = "Apu.Triangle.LinearReloadPending";
+        const string linear = "Apu.Triangle.LinearCounter";
+        const string sequence = "Apu.Triangle.SequenceIndex";
+        const string level = "Apu.TriangleLevel";
+        machine.StepEdges(178_000);
+        var start = machine.GetSnapshot("Apu.Triangle.TimerPeriod", "Apu.Triangle.LinearReloadValue",
+            "Apu.Triangle.LengthCounter", reload, linear, sequence, level).Signals;
+        Assert.AreEqual(new SignalReading(3, 0, 0x7FF, 0), start["Apu.Triangle.TimerPeriod"]);
+        Assert.AreEqual(2U, start["Apu.Triangle.LinearReloadValue"].Value);
+        Assert.AreEqual(2U, start["Apu.Triangle.LengthCounter"].Value);
+        Assert.AreEqual(1U, start[reload].Value);
+        Assert.AreEqual(0U, start[linear].Value);
+        Assert.AreEqual(0U, start[sequence].Value);
+        Assert.AreEqual(15U, start[level].Value);
+
+        using var trace = machine.CreateTraceCapture([divider, reload, linear, sequence, level], 256);
+        machine.StepEdges(3_200);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord loaded = batch.Records.Single(record => record.SignalId == linear && record.Reading.Value == 2);
+        TraceRecord advanced = batch.Records.First(record => record.SignalId == sequence && record.Reading.Value == 1);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == loaded.Edge && record.SignalId == reload && record.Reading.Value == 0));
+        Assert.IsTrue(advanced.Edge >= loaded.Edge);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == advanced.Edge && record.SignalId == divider && record.Reading.Value == 3));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == advanced.Edge && record.SignalId == level && record.Reading.Value == 14));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void NoiseObservationLinksTheSelectedFeedbackTapToTheOutputGate(bool shortMode)
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x08, 0x8D, 0x15, 0x40,        // Enable the noise length counter.
+            0xA9, 0x1A, 0x8D, 0x0C, 0x40,        // Constant volume 10.
+            0xA9, shortMode ? (byte)0x82 : (byte)0x02, 0x8D, 0x0E, 0x40,
+            0xA9, 0x18, 0x8D, 0x0F, 0x40,        // Load length 2.
+            0x4C, 0x14, 0x80
+        ]);
+        const string shiftRegister = "Apu.Noise.ShiftRegister";
+        const string divider = "Apu.Noise.TimerDivider";
+        const string level = "Apu.NoiseLevel";
+        machine.StepEdges(1_000);
+        var start = machine.GetSnapshot("Apu.Noise.PeriodIndex", "Apu.Noise.ShortMode",
+            "Apu.Noise.EnvelopeLevel", "Apu.Noise.LengthCounter").Signals;
+        Assert.AreEqual(2U, start["Apu.Noise.PeriodIndex"].Value);
+        Assert.AreEqual(shortMode ? 1U : 0U, start["Apu.Noise.ShortMode"].Value);
+        Assert.AreEqual(10U, start["Apu.Noise.EnvelopeLevel"].Value);
+        Assert.AreEqual(2U, start["Apu.Noise.LengthCounter"].Value);
+
+        using var trace = machine.CreateTraceCapture([shiftRegister, divider, level], 512);
+        machine.StepEdges(8_000);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord[] shifts = batch.Records.Where(record => record.SignalId == shiftRegister).ToArray();
+        bool reachedDifferentFeedbackTaps = false;
+        foreach ((TraceRecord before, TraceRecord after) in shifts.Zip(shifts.Skip(1)))
+        {
+            uint previous = before.Reading.Value;
+            uint feedback = (previous ^ (previous >> (shortMode ? 6 : 1))) & 1;
+            Assert.AreEqual(new SignalReading((previous >> 1) | (feedback << 14), 0, 0x7FFF, 0), after.Reading);
+            Assert.IsTrue(batch.Records.Any(record => record.Edge == after.Edge && record.SignalId == divider && record.Reading.Value == 7));
+            uint expectedLevel = (after.Reading.Value & 1) == 0 ? 10U : 0U;
+            Assert.AreEqual(expectedLevel, batch.Records.Last(record => record.SignalId == level && record.Edge <= after.Edge).Reading.Value);
+            reachedDifferentFeedbackTaps |= ((previous >> 1) & 1) != ((previous >> 6) & 1);
+        }
+        Assert.IsTrue(reachedDifferentFeedbackTaps);
+    }
+
+    [TestMethod]
     [DataRow(0x40, false)]
     [DataRow(0xC0, true)]
     public void FrameIrqObservationDistinguishesAnInhibitedStatusFromACpuRequest(int frameControl, bool fiveStep)

@@ -11,6 +11,10 @@ internal sealed class NoiseChannel
     private int timerDivider = CpuCyclePeriods[0] / 2 - 1;
 
     public LengthCounter Length { get; } = new();
+    public byte PeriodIndex => periodIndex;
+    public int TimerDivider => timerDivider;
+    public bool ShortMode => shortMode;
+    public byte EnvelopeLevel => envelope.Level;
     public ushort ShiftRegister { get; private set; } = 1;
     public byte DigitalLevel => (ShiftRegister & 1) == 0 && Length.Value != 0 ? envelope.Level : (byte)0;
 

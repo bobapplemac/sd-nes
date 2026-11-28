@@ -99,7 +99,20 @@ internal static class SignalCatalog
         Counter("Apu.Pulse2.DutyIndex", 3, board => board.Cpu.Apu.Pulse2.DutyIndex),
         Counter("Apu.Pulse2.LengthCounter", 8, board => board.Cpu.Apu.Pulse2.Length.Value),
         Counter("Apu.TriangleLevel", 4, board => board.Cpu.Apu.Triangle.DigitalLevel),
+        Counter("Apu.Triangle.TimerPeriod", 11, board => board.Cpu.Apu.Triangle.TimerPeriod),
+        Counter("Apu.Triangle.TimerDivider", 11, board => board.Cpu.Apu.Triangle.TimerDivider),
+        Counter("Apu.Triangle.LinearReloadValue", 7, board => board.Cpu.Apu.Triangle.LinearReloadValue),
+        Counter("Apu.Triangle.LinearReloadPending", 1, board => board.Cpu.Apu.Triangle.LinearReloadPending ? 1U : 0U),
+        Counter("Apu.Triangle.LinearCounter", 7, board => board.Cpu.Apu.Triangle.LinearCounter),
+        Counter("Apu.Triangle.LengthCounter", 8, board => board.Cpu.Apu.Triangle.Length.Value),
+        Counter("Apu.Triangle.SequenceIndex", 5, board => board.Cpu.Apu.Triangle.SequenceIndex),
         Counter("Apu.NoiseLevel", 4, board => board.Cpu.Apu.Noise.DigitalLevel),
+        Counter("Apu.Noise.PeriodIndex", 4, board => board.Cpu.Apu.Noise.PeriodIndex),
+        Counter("Apu.Noise.TimerDivider", 11, board => (uint)board.Cpu.Apu.Noise.TimerDivider),
+        Counter("Apu.Noise.ShortMode", 1, board => board.Cpu.Apu.Noise.ShortMode ? 1U : 0U),
+        Counter("Apu.Noise.ShiftRegister", 15, board => board.Cpu.Apu.Noise.ShiftRegister),
+        Counter("Apu.Noise.EnvelopeLevel", 4, board => board.Cpu.Apu.Noise.EnvelopeLevel),
+        Counter("Apu.Noise.LengthCounter", 8, board => board.Cpu.Apu.Noise.Length.Value),
         Counter("Apu.DmcLevel", 7, board => board.Cpu.Apu.Dmc.DigitalLevel)
     ];
 

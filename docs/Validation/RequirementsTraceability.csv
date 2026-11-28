@@ -41,7 +41,7 @@ API-R002,ARC-005–007,P14,VAL-003/008,I04/I08/I10/I16,VAL-SRAM-004/VAL-SOC-007/
 API-R003,ARC-005–007,P14,VAL-009,I16,VAL-API-001/VAL-API-003,Provisional implementation evidence recorded
 API-R004,ARC-005–007,P14,VAL-009,I16,VAL-API-001,Provisional implementation evidence recorded
 API-R005,ARC-005–007,P14/P15,VAL-008/009,I16/I17,VAL-API-001/VAL-API-003,Provisional implementation evidence recorded
-API-R006,ARC-005–007,P15,VAL-009/010,I17,VAL-API-002/VAL-API-003,Directed observations cover controller serial data and PPU and APU state and timing
+API-R006,ARC-005–007,P15,VAL-009/010,I17,VAL-API-002/VAL-API-003,Directed observations cover controller serial data and PPU timing and APU frame counter and channel data paths
 API-R007,ARC-005–007,P15,VAL-009/010,I17,VAL-API-002,Provisional implementation evidence recorded
 API-R008,ARC-005–007,P15,VAL-009/010,I17/I18,VAL-API-003/VAL-UI-003,Provisional implementation evidence recorded
 API-R009,ARC-005–007,P15/P16,VAL-009/010,I17/I19,VAL-API-003/VAL-UI-001,Core streams and portable adapters pass. Device playback pending

@@ -240,6 +240,39 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
+    public void RetainedMachineStatesKeepTheirSettledValuesAcrossPowerCycles()
+    {
+        using var machine = new NesMachine(ppuStartupOffset: 2);
+        machine.InsertCartridge(CreateCartridge());
+        MachineState off = machine.GetState();
+        machine.PowerOn();
+        MachineState cold = machine.GetControlSnapshot().State;
+        MachineState establishedRaster = machine.StepEdges(26);
+        MachineSnapshot observed = machine.GetSnapshot("Board.MasterClock");
+        Assert.AreEqual(establishedRaster, observed.State);
+        Assert.AreEqual(2, establishedRaster.CpuCyclePhase);
+        Assert.AreEqual(0, establishedRaster.Dot);
+        Assert.IsFalse(establishedRaster.ResetAsserted);
+
+        machine.QueueReset();
+        MachineState warm = machine.StepEdges(22);
+        Assert.IsTrue(warm.ResetAsserted);
+        machine.PowerOff();
+        MachineState poweredOff = machine.GetState();
+        Assert.AreEqual(warm with { PowerState = MachinePowerState.Off, ResetAsserted = false, MasterClock = false }, poweredOff);
+        machine.PowerOn();
+
+        Assert.AreEqual(MachinePowerState.Off, off.PowerState);
+        Assert.AreEqual(Guid.Empty, off.SessionId);
+        Assert.AreEqual(0UL, cold.Edge);
+        Assert.IsTrue(cold.ResetAsserted);
+        Assert.AreEqual(cold.SessionId, observed.State.SessionId);
+        Assert.AreEqual(26UL, observed.State.Edge);
+        Assert.IsFalse(observed.State.ResetAsserted);
+        Assert.AreNotEqual(cold.SessionId, machine.GetState().SessionId);
+    }
+
+    [TestMethod]
     public void DisposedMachineRejectsNewCommands()
     {
         var machine = new NesMachine();

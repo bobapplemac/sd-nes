@@ -37,6 +37,18 @@ Compare-Object (Get-Content artifacts/demand-observation/replay-baseline.txt) (G
 
 The hash comparisons are distinct from the pinned AccuracyCoin, Blargg, CPU-vector, and local commercial NROM qualifications. [Validation inputs](../Validation/ValidationStrategy.md#full-local-release-regression) · [Original timing and profiling baseline](README.md)
 
+## Reproduce the controlled timings
+
+Run the tests and timers separately. Use the same build settings and fixture for every revision. On Windows with a graphical desktop, build both Release JIT harnesses and run the full scenario matrix.
+
+```powershell
+$build = 'artifacts/demand-observation/bench-current'
+dotnet build docs/Performance/Headless/Headless.csproj -c Release --artifacts-path $build
+dotnet build docs/Performance/Desktop/Desktop.csproj -c Release --artifacts-path $build
+& docs/Performance/Run-Benchmarks.ps1 -Edges 4800000 -BuildPath $build -Output artifacts/demand-observation/current.csv
+python docs/Performance/Summarize-Benchmarks.py artifacts/demand-observation/current.csv
+```
+
 ### Package 1 validation
 
 The exact replay matched published `54fcb02655010b2f675c7319f50f0c0eb76c06df` for all 16 digests across offsets 0, 2, 4 and 6. Directed tests cover observer attachment, atomic replacement, arming, disarming and detachment under paced execution. They compare a full settled snapshot and DAC events with an uninstrumented replay. An injected U2 fault on a non-dot transition preserves every prior reading even though no observer was attached. The existing manual and paced CPU-read fault cases also pass.
@@ -61,3 +73,32 @@ The same host, Release JIT, fixture and 2.2 million-transition warmup as the his
 | Active analyzer | 552,926 | 992,726 | 984,802–1,040,196 | 2.31% | 98.28 |
 
 The headless median was 2.35× the published rate. Graphical game, WAV and active analyzer medians were 1.66×, 1.77× and 1.80× respectively. The observed execution thread still used approximately one logical processor. A 4.8 million-transition headless trial triggered 21 generation-0 collections. WAV trials recorded 27–28 generation-0, 6–7 generation-1 and 6–7 generation-2 collections. The per-edge `MachineState` allocation remains visible in the 72 bytes per headless transition and is the subject of package 2. Acquiring full fault checkpoints remains a deliberate cost of exact post-fault inspection.
+
+## Package 2 design
+
+Package 2 starts at `9be02c1`. The machine records clock and raster fields as a small value after a successful hardware edge. The machine separately owns session identity, power and fault state under the same lock. Only admitted state queries, snapshot queries and the return from a manual step construct the existing immutable `MachineState` record. Trace, video, audio, input admission and pacing consume the settled timestamp directly. A failed edge leaves the previous clock fields and signal checkpoint intact. A cold restart changes the session and clears the fault. Earlier returned snapshots keep their original values.
+
+### Package 2 validation
+
+The retained-state regression keeps earlier snapshots through master-clock steps, warm reset, power-off and a new power session. The full Release suite passed 392 cases with no skips, including all 12 pinned AccuracyCoin qualifications, the eight Blargg cases, the 2,560,000 CPU vectors and the local NROM fixtures. Both recorded commercial frame hashes matched. Full snapshots, traces, digital video and PCM WAV replay matched all 16 published-baseline digests across the four startup alignments.
+
+### Package 2 measurements
+
+These three-trial medians use the same 4.8 million measured transitions and 2.2 million warmup as package 1. Native speed is relative to 472,500,000/11 master transitions/s.
+
+| Scenario | Package 1 transitions/s | Package 2 transitions/s | Package 2 range | Native speed | Managed B/transition |
+|---|---:|---:|---:|---:|---:|
+| Bare motherboard | 15,083,094 | 14,145,510 | 13,196,417–14,796,657 | 32.93% | <0.01 |
+| Motherboard + full catalog | 782,861 | 652,110 | 637,968–762,515 | 1.52% | <0.01 |
+| Headless machine | 1,168,235 | 1,102,053 | 1,004,372–1,205,868 | 2.57% | 0.02 |
+| Headless video | 1,039,921 | 1,001,979 | 996,580–1,109,824 | 2.33% | 4.66 |
+| Headless A/V | 1,021,894 | 1,065,363 | 995,909–1,082,520 | 2.48% | 4.68 |
+| Headless runner | 1,240,286 | 1,076,756 | 1,022,041–1,179,338 | 2.51% | 0.01 |
+| Graphical game | 1,102,105 | 1,135,370 | 1,010,135–1,327,348 | 2.64% | 5.48 |
+| Graphical WAV | 975,728 | 1,055,786 | 974,110–1,066,070 | 2.46% | 5.56 |
+| Workbench | 1,092,102 | 1,031,001 | 984,737–1,110,342 | 2.40% | 21.15 |
+| Active analyzer | 992,726 | 1,056,310 | 989,177–1,060,937 | 2.46% | 23.95 |
+
+Stepping without observers went from 72.01 to 0.02 allocated bytes per transition and from 21 to zero generation-0 collections in a trial. WAV went from 78.03 to 5.56 B/transition and from 27–28 to 6–7 generation-0 collections. Generation-1 and generation-2 counts in WAV remained at 6–7. The uncapped worker continued to use approximately one logical processor.
+
+Three additional interleaved package 1 and package 2 trials per scenario used 12 million measured transitions with the same warmup. Headless medians were 1,054,213 and 1,011,576 transitions/s respectively. WAV medians were 974,418 and 950,477. Individual pairs favored both versions. Together with movement in the unchanged controls, these measurements leave throughput impact unresolved. The demonstrated benefit of package 2 is lower allocation and collection frequency. Relative to the published benchmark medians, cumulative headless, game and WAV throughput were 2.22×, 1.71× and 1.91× respectively in the full matrix.

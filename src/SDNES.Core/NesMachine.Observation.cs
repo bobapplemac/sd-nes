@@ -36,7 +36,7 @@ public sealed partial class NesMachine
                 foreach (int index in selected)
                     signals.Add(SignalCatalog.Descriptions[index].Id, readings.Read(index));
             }
-            return new MachineSnapshot(latestState, referenceConfiguration,
+            return new MachineSnapshot(MaterializeMachineState(), referenceConfiguration,
                 new ReadOnlyDictionary<string, SignalReading>(signals));
         });
     }
@@ -64,7 +64,7 @@ public sealed partial class NesMachine
         var bytes = new byte[length];
         for (int index = 0; index < bytes.Length; index++)
             bytes[index] = storage.ReadByte(offset + index);
-        return new PhysicalMemoryRead(latestState.SessionId, latestState.Edge, region, offset, Array.AsReadOnly(bytes))
+        return new PhysicalMemoryRead(sessionId, settledClock.Edge, region, offset, Array.AsReadOnly(bytes))
         {
             RegionCapacity = storage.Capacity
         };
@@ -87,10 +87,10 @@ public sealed partial class NesMachine
             Motherboard board = RequireOperationalBoard();
             if (previous is not null && !previous.BelongsTo(this))
                 throw new ArgumentException("The previous trace belongs to another machine.", nameof(previous));
-            var trace = new TraceCapture(this, latestState.SessionId, latestState.Edge, referenceConfiguration!,
+            var trace = new TraceCapture(this, sessionId, settledClock.Edge, referenceConfiguration!,
                 selected, capacity, trigger, CurrentSignalReadings(board));
             if (previous is not null && traces.Remove(previous))
-                previous.CloseAtEdge(latestState.Edge);
+                previous.CloseAtEdge(settledClock.Edge);
             traces.Add(trace);
             return trace;
         });
@@ -100,7 +100,7 @@ public sealed partial class NesMachine
     {
         // Disposal and session closure may have already removed this capture.
         if (traces.Remove(trace))
-            trace.CloseAtEdge(latestState.Edge);
+            trace.CloseAtEdge(settledClock.Edge);
         return true;
     });
 
@@ -126,7 +126,7 @@ public sealed partial class NesMachine
     {
         ArgumentNullException.ThrowIfNull(reader);
         if (audioReaders.Remove(reader))
-            reader.CloseAtEdge(latestState.Edge);
+            reader.CloseAtEdge(settledClock.Edge);
     });
 
     private void BeginObservationSession(NromCartridge cartridge)
@@ -151,11 +151,11 @@ public sealed partial class NesMachine
     private void CloseObservationReaders()
     {
         foreach (TraceCapture trace in traces)
-            trace.CloseAtEdge(latestState.Edge);
+            trace.CloseAtEdge(settledClock.Edge);
         foreach (ObservationReader<VideoEvent> reader in videoReaders)
             reader.Dispose();
         foreach (ObservationReader<AudioEvent> reader in audioReaders)
-            reader.CloseAtEdge(latestState.Edge);
+            reader.CloseAtEdge(settledClock.Edge);
         traces.Clear();
         videoReaders.Clear();
         audioReaders.Clear();
@@ -168,7 +168,7 @@ public sealed partial class NesMachine
         {
             SettledSignalReadings readings = CurrentSignalReadings(board);
             foreach (TraceCapture trace in traces)
-                trace.ObserveEdge(latestState.Edge, readings);
+                trace.ObserveEdge(settledClock.Edge, readings);
         }
 
         videoReaders.RemoveAll(reader => reader.Closed);
@@ -178,7 +178,7 @@ public sealed partial class NesMachine
             if (board.Ppu.Scanline == 0 && board.Ppu.Dot == 0)
             {
                 frameNumber++;
-                PublishVideo(new VideoEvent(latestState.SessionId, latestState.Edge, frameNumber, VideoEventKind.FrameStart,
+                PublishVideo(new VideoEvent(sessionId, settledClock.Edge, frameNumber, VideoEventKind.FrameStart,
                     0, 0, 0, 0, 0, 0));
             }
         }
@@ -186,7 +186,7 @@ public sealed partial class NesMachine
         {
             if (pixel is { X: 255, Y: 239 })
                 generatedVideoFrames++;
-            PublishVideo(new VideoEvent(latestState.SessionId, latestState.Edge, frameNumber, VideoEventKind.Pixel,
+            PublishVideo(new VideoEvent(sessionId, settledClock.Edge, frameNumber, VideoEventKind.Pixel,
                 board.Ppu.Scanline, board.Ppu.Dot, pixel.X, pixel.Y, pixel.Color, pixel.Emphasis));
         }
 
@@ -202,13 +202,13 @@ public sealed partial class NesMachine
     }
 
     private SettledSignalReadings CurrentSignalReadings(Motherboard board) =>
-        new(board, latestState.Edge, CurrentSignalCheckpoint(), acquiredSignals, signalAcquiredAtEdge);
+        new(board, settledClock.Edge, CurrentSignalCheckpoint(), acquiredSignals, signalAcquiredAtEdge);
 
     private ReadOnlySpan<SignalReading> CurrentSignalCheckpoint()
     {
-        if (checkpointEdge == latestState.Edge)
+        if (checkpointEdge == settledClock.Edge)
             return faultSignalCheckpoint;
-        if (latestState.PowerState == MachinePowerState.Faulted)
+        if (powerState == MachinePowerState.Faulted)
             throw new InvalidOperationException("The failed transition had no preceding signal checkpoint.");
         return default;
     }
@@ -219,17 +219,17 @@ public sealed partial class NesMachine
         bool nextCpuBoundary = board.Cpu.CpuCyclePhase == Rp2A03G.MasterTransitionsPerCpuCycle - 1;
         // Reset releases on the CPU divider, which is also aligned to the eight-edge PPU divider.
         // A dot can sample PPUDATA or change the PPU address and SRAM control strobes.
-        bool nextPpuDot = board.Reset.ResetN.Value && (latestState.Edge + 1) % 8 == (ulong)ppuStartupOffset;
+        bool nextPpuDot = board.Reset.ResetN.Value && (settledClock.Edge + 1) % 8 == (ulong)ppuStartupOffset;
         // U2 keeps sampling while ALE is held without a concurrent read, even between dots.
         bool addressLatchStillSampling = board.PpuAle.Value && board.PpuReadN.Value;
         if (!nextCpuBoundary && !nextPpuDot && !addressLatchStillSampling)
             return;
 
         SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint);
-        checkpointEdge = latestState.Edge;
+        checkpointEdge = settledClock.Edge;
     }
 
-    private AudioEvent ReadAudioEvent() => new(latestState.SessionId, latestState.Edge,
+    private AudioEvent ReadAudioEvent() => new(sessionId, settledClock.Edge,
         settledAudioLevels.Pulse1, settledAudioLevels.Pulse2, settledAudioLevels.Triangle,
         settledAudioLevels.Noise, settledAudioLevels.Dmc);
 
@@ -241,7 +241,7 @@ public sealed partial class NesMachine
 
     private Motherboard RequireOperationalBoard()
     {
-        if (latestState.PowerState is not (MachinePowerState.Paused or MachinePowerState.Running))
+        if (powerState is not (MachinePowerState.Paused or MachinePowerState.Running))
             throw new InvalidOperationException("This observation requires a powered, operational machine.");
         return motherboard!;
     }

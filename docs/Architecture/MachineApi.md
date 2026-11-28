@@ -28,6 +28,8 @@ One front-panel action may request reset for the next available edge without mov
 
 Use a short synchronization boundary around admission, the hardware edge and snapshot publication. Running inspection picks the last settled boundary under the same synchronization and returns copies. A reading frontend can work independently after receiving the result. Host presentation and pacing never enter signal handling.
 
+The machine retains the last successful clock and raster fields by value. State queries and manual step results materialize an immutable `MachineState` at the admitted boundary. Trace, pixel, audio and input timestamps use the retained settled edge directly.
+
 ## Observation and event delivery
 
 An audio reader receives the current DAC levels at attachment. `CloseAudioReader(reader)` seals that reader at the current settled edge. Power-off, fault and disposal seal all audio readers at the last settled edge. Closed audio batches retain that final edge and remain drainable, including across a new cold session. A consumer can use the final edge to render any remaining held-level interval. Closing one audio reader does not control machine execution.

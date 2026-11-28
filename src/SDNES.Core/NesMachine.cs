@@ -13,7 +13,10 @@ public sealed partial class NesMachine : IDisposable
     private readonly List<ScheduledInput> inputSchedule = [];
     private NromCartridge? insertedCartridge;
     private Motherboard? motherboard;
-    private MachineState latestState = new(Guid.Empty, 0, MachinePowerState.Off, false, false, 0, 0, 0, null);
+    private Guid sessionId;
+    private MachinePowerState powerState = MachinePowerState.Off;
+    private MachineFault? fault;
+    private SettledClockState settledClock;
     private long requestedAdmission;
     private long nextAdmission = 1;
     private long runnerGeneration;
@@ -54,13 +57,16 @@ public sealed partial class NesMachine : IDisposable
         activeExecutionTicks = 0;
         inputSchedule.Clear();
         pendingInputs.Clear();
-        latestState = ReadSettledState(Guid.NewGuid(), MachinePowerState.Paused);
+        sessionId = Guid.NewGuid();
+        powerState = MachinePowerState.Paused;
+        fault = null;
+        settledClock = ReadSettledClock(motherboard);
         BeginObservationSession(insertedCartridge);
     });
 
     public void PowerOff() => AdmitControl(() =>
     {
-        if (latestState.PowerState == MachinePowerState.Off)
+        if (powerState == MachinePowerState.Off)
             return;
 
         runnerGeneration++;
@@ -68,12 +74,8 @@ public sealed partial class NesMachine : IDisposable
         CloseObservationSession();
         motherboard = null;
         pendingInputs.Clear();
-        latestState = latestState with
-        {
-            PowerState = MachinePowerState.Off,
-            ResetAsserted = false,
-            MasterClock = false
-        };
+        powerState = MachinePowerState.Off;
+        settledClock = settledClock with { ResetAsserted = false, MasterClock = false };
     });
 
     public void Start() => AdmitControl(() =>
@@ -81,18 +83,18 @@ public sealed partial class NesMachine : IDisposable
         RequirePowerState(MachinePowerState.Paused);
         RestartPacingClock();
         runningSince = pacingStartTimestamp;
-        latestState = latestState with { PowerState = MachinePowerState.Running };
+        powerState = MachinePowerState.Running;
         long generation = ++runnerGeneration;
         _ = Task.Run(() => RunMasterClock(generation));
     });
 
     public void Pause() => AdmitControl(() =>
     {
-        if (latestState.PowerState == MachinePowerState.Running)
+        if (powerState == MachinePowerState.Running)
         {
             runnerGeneration++;
             StopMeasuringRun();
-            latestState = latestState with { PowerState = MachinePowerState.Paused };
+            powerState = MachinePowerState.Paused;
         }
     });
 
@@ -151,7 +153,7 @@ public sealed partial class NesMachine : IDisposable
         {
             if (port is not (1 or 2))
                 throw new ArgumentOutOfRangeException(nameof(port));
-            if (expectedSessionId is Guid session && session != latestState.SessionId)
+            if (expectedSessionId is Guid session && session != sessionId)
                 throw new InvalidOperationException("The controller input belongs to a different machine session.");
             return ScheduleInput(MachineInputKind.ControllerButtons, port, buttons, targetEdge);
         });
@@ -159,17 +161,17 @@ public sealed partial class NesMachine : IDisposable
     public ScheduledInput QueueReset(ulong? targetEdge = null) => AdmitControl(() =>
         ScheduleInput(MachineInputKind.WarmReset, null, ControllerButtons.None, targetEdge));
 
-    public MachineState GetState() => AdmitControl(() => latestState);
+    public MachineState GetState() => AdmitControl(MaterializeMachineState);
 
     public MachineControlSnapshot GetControlSnapshot() => AdmitControl(() =>
-        new MachineControlSnapshot(latestState, insertedCartridge is not null, masterEdgesPerSecond));
+        new MachineControlSnapshot(MaterializeMachineState(), insertedCartridge is not null, masterEdgesPerSecond));
 
     public MachinePerformanceSnapshot GetPerformanceSnapshot() => AdmitControl(() =>
     {
         long runningTicks = runningSince is long started ? Stopwatch.GetTimestamp() - started : 0;
         // The RP2A03G divider advances on every master edge, including reset and DMA.
-        return new MachinePerformanceSnapshot(latestState.SessionId, latestState.PowerState, latestState.Edge,
-            latestState.Edge / Rp2A03G.MasterTransitionsPerCpuCycle, elapsedPpuDots, generatedVideoFrames,
+        return new MachinePerformanceSnapshot(sessionId, powerState, settledClock.Edge,
+            settledClock.Edge / Rp2A03G.MasterTransitionsPerCpuCycle, elapsedPpuDots, generatedVideoFrames,
             Stopwatch.GetElapsedTime(0, activeExecutionTicks + runningTicks), masterEdgesPerSecond);
     });
 
@@ -190,11 +192,11 @@ public sealed partial class NesMachine : IDisposable
     private ScheduledInput ScheduleInput(
         MachineInputKind kind, int? controllerPort, ControllerButtons buttons, ulong? targetEdge)
     {
-        if (latestState.PowerState is not (MachinePowerState.Paused or MachinePowerState.Running))
+        if (powerState is not (MachinePowerState.Paused or MachinePowerState.Running))
             throw new InvalidOperationException("Inputs require a powered, operational machine.");
 
-        ulong edge = targetEdge ?? checked(latestState.Edge + 1);
-        if (edge <= latestState.Edge)
+        ulong edge = targetEdge ?? checked(settledClock.Edge + 1);
+        if (edge <= settledClock.Edge)
             throw new ArgumentOutOfRangeException(nameof(targetEdge), "The target edge must be in the future.");
 
         var input = new ScheduledInput(edge, (ulong)inputSchedule.Count, kind, controllerPort, buttons);
@@ -206,7 +208,7 @@ public sealed partial class NesMachine : IDisposable
     private bool AdvanceOneEdge()
     {
         Motherboard board = motherboard!;
-        ulong attemptedEdge = checked(latestState.Edge + 1);
+        ulong attemptedEdge = checked(settledClock.Edge + 1);
         while (pendingInputs.TryPeek(out ScheduledInput? scheduled, out var priority) && priority.TargetEdge == attemptedEdge)
         {
             pendingInputs.Dequeue();
@@ -226,27 +228,23 @@ public sealed partial class NesMachine : IDisposable
         catch (UndefinedHardwareSampleException exception)
         {
             StopMeasuringRun();
-            latestState = latestState with
-            {
-                PowerState = MachinePowerState.Faulted,
-                Fault = new MachineFault(latestState.SessionId, attemptedEdge,
-                    exception.Access, exception.SampleAddress, exception.KnownMask)
-            };
+            powerState = MachinePowerState.Faulted;
+            fault = new MachineFault(sessionId, attemptedEdge, exception.Access, exception.SampleAddress, exception.KnownMask);
             CloseObservationReaders();
             return false;
         }
 
-        latestState = ReadSettledState(latestState.SessionId, latestState.PowerState);
+        settledClock = ReadSettledClock(board);
         PublishSettledEdge(board);
         return true;
     }
 
-    private MachineState ReadSettledState(Guid sessionId, MachinePowerState powerState)
-    {
-        Motherboard board = motherboard!;
-        return new MachineState(sessionId, board.Oscillator.MasterTransition, powerState, !board.Reset.ResetN.Value,
-            board.Oscillator.Clock.Value, board.Cpu.CpuCyclePhase, board.Ppu.Scanline, board.Ppu.Dot, null);
-    }
+    private MachineState MaterializeMachineState() => new(sessionId, settledClock.Edge, powerState,
+        settledClock.ResetAsserted, settledClock.MasterClock, settledClock.CpuCyclePhase, settledClock.Scanline,
+        settledClock.Dot, fault);
+
+    private static SettledClockState ReadSettledClock(Motherboard board) => new(board.Oscillator.MasterTransition,
+        !board.Reset.ResetN.Value, board.Oscillator.Clock.Value, board.Cpu.CpuCyclePhase, board.Ppu.Scanline, board.Ppu.Dot);
 
     private void RunMasterClock(long generation)
     {
@@ -254,7 +252,7 @@ public sealed partial class NesMachine : IDisposable
         {
             lock (executionLock)
             {
-                if (disposed || runnerGeneration != generation || latestState.PowerState != MachinePowerState.Running)
+                if (disposed || runnerGeneration != generation || powerState != MachinePowerState.Running)
                     return;
 
                 // Give an admitted control the boundary before scheduling another edge.
@@ -266,7 +264,7 @@ public sealed partial class NesMachine : IDisposable
 
                 if (masterEdgesPerSecond is double rate)
                 {
-                    double dueInSeconds = (latestState.Edge - pacingStartEdge + 1) / rate
+                    double dueInSeconds = (settledClock.Edge - pacingStartEdge + 1) / rate
                         - Stopwatch.GetElapsedTime(pacingStartTimestamp).TotalSeconds;
                     if (dueInSeconds > 0)
                     {
@@ -285,7 +283,7 @@ public sealed partial class NesMachine : IDisposable
     private void RestartPacingClock()
     {
         pacingStartTimestamp = Stopwatch.GetTimestamp();
-        pacingStartEdge = latestState.Edge;
+        pacingStartEdge = settledClock.Edge;
     }
 
     private void StopMeasuringRun()
@@ -301,7 +299,7 @@ public sealed partial class NesMachine : IDisposable
         try
         {
             step();
-            return latestState;
+            return MaterializeMachineState();
         }
         finally
         {
@@ -311,7 +309,7 @@ public sealed partial class NesMachine : IDisposable
 
     private void RequirePowerState(MachinePowerState required)
     {
-        if (latestState.PowerState != required)
+        if (powerState != required)
             throw new InvalidOperationException($"The machine must be {required} for this operation.");
     }
 
@@ -346,4 +344,8 @@ public sealed partial class NesMachine : IDisposable
             }
         }
     }
+
+    // A failed transition can change live chip fields. Keep the last successful clock boundary by value.
+    private readonly record struct SettledClockState(ulong Edge, bool ResetAsserted, bool MasterClock,
+        int CpuCyclePhase, int Scanline, int Dot);
 }

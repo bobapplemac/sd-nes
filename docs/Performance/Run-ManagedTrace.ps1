@@ -1,16 +1,18 @@
 param(
     [ValidateSet('board','catalog','machine','runner','game','wav','analyzer')][string]$Scenario = 'wav',
     [int]$Edges = 8400000,
+    [string]$BuildPath = 'artifacts/performance/jit-build',
+    [string]$OutputDirectory = 'artifacts/performance/raw',
     [switch]$ContentionOnly,
     [switch]$AllocationEvents
 )
 
 $ErrorActionPreference = 'Stop'
-$folder = 'artifacts/performance/raw'
+$folder = $OutputDirectory
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
 $app = if ($Scenario -in 'game','wav','analyzer') {
-    'artifacts/performance/jit-build/bin/Desktop/release/Desktop.dll'
-} else { 'artifacts/performance/jit-build/bin/Headless/release/SDNES.Core.Tests.dll' }
+    "$BuildPath/bin/Desktop/release/Desktop.dll"
+} else { "$BuildPath/bin/Headless/release/SDNES.Core.Tests.dll" }
 $trace = 'artifacts/performance/tools/dotnet-trace.exe'
 $kind = if ($ContentionOnly) { 'contention' } elseif ($AllocationEvents) { 'allocations' } else { 'managed' }
 $providers = if ($ContentionOnly) { @('--providers','Microsoft-Windows-DotNETRuntime:0x4000:4') }

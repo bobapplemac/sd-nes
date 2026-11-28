@@ -6,6 +6,70 @@ namespace SDNES.Tests.Hardware.Ppu;
 public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
+    [DataRow(338)]
+    [DataRow(340)]
+    public void ForcedBlankingOnEitherSideOfDot339ExposesTheCurrentSpriteCounterGate(int disableAfterDot)
+    {
+        const int spriteX = 128;
+        const int blankedVisibleDots = 16;
+        var fixture = SpriteFixture(spriteX, attributes: 0, mask: 0x1E);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + disableAfterDot);
+        Assert.AreEqual(0, fixture.Ppu.Scanline);
+        Assert.AreEqual(disableAfterDot, fixture.Ppu.Dot);
+        // Both writes follow the sprite fetch. Only the earlier write covers dot 339.
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(341 - disableAfterDot + blankedVisibleDots);
+        Assert.AreEqual(1, fixture.Ppu.Scanline);
+        Assert.AreEqual(blankedVisibleDots, fixture.Ppu.Dot);
+        Assert.IsFalse(fixture.Ppu.RenderingEnabled);
+        fixture.WriteRegister(1, 0x1E);
+
+        int firstSpritePixel = -1;
+        for (int x = blankedVisibleDots; x < 255; x++)
+        {
+            fixture.AdvanceDots(1);
+            if (fixture.Ppu.PixelAtThisEdge is { Color: 0x25 } pixel)
+            {
+                firstSpritePixel = pixel.X;
+                break;
+            }
+        }
+
+        // The baseline currently pauses X countdown while rendering is masked.
+        // Keep the two inputs distinct for the pending dot-339 gate decision.
+        Assert.AreEqual(spriteX + blankedVisibleDots, firstSpritePixel);
+    }
+
+    [TestMethod]
+    public void PreRenderFetchExposesWhetherStaleSecondaryOamSuppliesTheTile()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        byte[] oam = OffscreenOam();
+        oam[0] = 239;
+        oam[1] = 1;
+        oam[2] = 0;
+        oam[3] = 8;
+        LoadPrimaryOam(fixture, oam);
+        fixture.WriteRegister(1, 0x14);
+
+        // Evaluation on line 239 left the sprite in secondary OAM. The pre-render
+        // line has no new evaluation before its first sprite pattern fetch.
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 261 * 341 + 261);
+        Assert.AreEqual(261, fixture.Ppu.Scanline);
+        Assert.AreEqual(261, fixture.Ppu.Dot);
+        Assert.AreEqual((byte)239, fixture.Ppu.ReadPhysicalSecondaryOam(0));
+        Assert.AreEqual((byte)1, fixture.Ppu.ReadPhysicalSecondaryOam(1));
+        Assert.AreEqual((byte)8, fixture.Ppu.ReadPhysicalSecondaryOam(3));
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+
+        // The current model suppresses the pre-render slot and fetches tile $FF.
+        Assert.AreEqual((ushort)0x0FF0, fixture.Board.PpuMemoryAddress.Value);
+        fixture.AdvanceDots(2);
+        Assert.AreEqual((ushort)0x0FF8, fixture.Board.PpuMemoryAddress.Value);
+    }
+
+    [TestMethod]
     public void EvaluationReadsPrimaryAndWritesSecondaryOnAlternatingDots()
     {
         var fixture = new PpuFixture();

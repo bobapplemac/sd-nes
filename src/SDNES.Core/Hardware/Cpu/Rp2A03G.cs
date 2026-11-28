@@ -40,6 +40,7 @@ internal sealed partial class Rp2A03G(
     public bool CpuCycleBoundary { get; private set; }
     public bool ExternalTransferCompleted { get; private set; }
     public bool DmaGetCycle { get; private set; } = true;
+    public byte InternalRetainedData => internalRetainedData;
 
     public void ClockCpuOnMasterEdge()
     {

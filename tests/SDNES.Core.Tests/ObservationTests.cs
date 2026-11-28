@@ -70,6 +70,33 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void OamTraceSeparatesHeldCoreAddressFromExternalReadAndWritePins()
+    {
+        using var machine = StartMachine([0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80]);
+        const string externalAddress = "Board.CpuAddress";
+        const string coreAddress = "Rp2A03G.CoreBusAddress";
+        const string coreHeld = "Rp2A03G.CoreReadHeld";
+        const string oamRead = "Rp2A03G.OamDmaReading";
+        const string oamWrite = "Rp2A03G.OamDmaWriting";
+        string[] signals = [externalAddress, coreAddress, coreHeld, oamRead, oamWrite];
+        using var trace = machine.CreateTraceCapture(signals, 64, new TraceTrigger(oamRead, TraceTriggerKind.Rising, 1));
+        machine.StepEdges(400);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        TraceRecord read = batch.Records.Single(record => record.Kind == TraceRecordKind.Trigger
+            && record.SignalId == externalAddress);
+        Assert.AreEqual(0x0200U, read.Reading.Value);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == read.Edge && record.SignalId == coreAddress
+            && record.Reading.Value == 0x8005));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == read.Edge && record.SignalId == coreHeld
+            && record.Reading.Value == 1));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == read.Edge + 24 && record.SignalId == externalAddress
+            && record.Reading.Value == 0x2004));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == read.Edge + 24 && record.SignalId == oamWrite
+            && record.Reading.Value == 1));
+        Assert.IsFalse(batch.Records.Any(record => record.Edge > read.Edge && record.SignalId == coreAddress));
+    }
+
+    [TestMethod]
     public void DigitalAudioAndVideoUseIndependentBoundedStreamsOfSettledEdges()
     {
         using var machine = StartMachine([0xA9, 0x37, 0x8D, 0x11, 0x40, 0x4C, 5, 0x80]);

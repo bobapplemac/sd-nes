@@ -39,6 +39,8 @@ Trace stores the boundary convention explicitly. Same-timestamp transient sampli
 
 The bounded readers keep the newest records and report the cumulative number dropped since attachment. Triggered traces include the attachment sample and a fresh sample at the trigger edge. A powered-off or faulted session closes its readers so existing records can be drained. After a fault, selected-signal snapshots retain the last successful edge. New physical reads require an operational board because the failed edge may have already partially changed chip storage.
 
+Trace DMA with `Board.CpuAddress`, `Rp2A03G.CoreBusAddress` and `Rp2A03G.InternalReadAddress`. These expose the external pins, the pending core address and the address presented to internal read decode. The read decode address is meaningful for read cycles. `Rp2A03G.CoreReadHeld` and the OAM and DMC read/write indicators distinguish DMA cycles and held-core repeats. `Rp2A03G.InternalRetainedData` exposes the CPU-side byte latch independently of the external bus.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

@@ -26,10 +26,15 @@ internal sealed partial class Rp2A03G
 
     private bool DmaOwnsReadPins => busOwner is CpuBusOwner.DmcRead or CpuBusOwner.OamRead;
 
+    public bool CoreReadHeld => busOwner != CpuBusOwner.Core;
+    public bool OamDmaReading => busOwner == CpuBusOwner.OamRead;
+    public bool OamDmaWriting => busOwner == CpuBusOwner.OamWrite;
+    public bool DmcDmaReading => busOwner == CpuBusOwner.DmcRead;
+
     public bool DmaControllerReadOverlap => DmaOwnsReadPins &&
         InternalReadAddress is Controller1Address or Controller2Address;
 
-    private ushort InternalReadAddress => DmaOwnsReadPins
+    public ushort InternalReadAddress => DmaOwnsReadPins
         ? (ushort)((Core.BusAddress & 0xFFE0) | (address.Value & 0x1F))
         : Core.BusAddress;
 

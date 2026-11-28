@@ -48,6 +48,25 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    public void BackgroundPatternShiftersClockDifferentSerialInputsBetweenTileReloads()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(1, 0x08);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((ushort)0, fixture.Ppu.BackgroundPatternLow);
+        Assert.AreEqual((ushort)1, fixture.Ppu.BackgroundPatternHigh);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((ushort)0, fixture.Ppu.BackgroundPatternLow);
+        Assert.AreEqual((ushort)3, fixture.Ppu.BackgroundPatternHigh);
+
+        fixture.AdvanceDots(6);
+        Assert.AreEqual(9, fixture.Ppu.Dot);
+        Assert.AreEqual((ushort)0, fixture.Ppu.BackgroundPatternHigh);
+    }
+
+    [TestMethod]
     public void RenderingPpuDataWriteUsesTheLowAddressInsteadOfTheCpuByte()
     {
         var fixture = new PpuFixture();

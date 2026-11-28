@@ -16,6 +16,8 @@ internal sealed partial class Rp2C02G
     private ushort backgroundAttributeHigh;
 
     public DigitalPixel? PixelAtThisEdge { get; private set; }
+    public ushort BackgroundPatternLow => backgroundPatternLow;
+    public ushort BackgroundPatternHigh => backgroundPatternHigh;
 
     private bool BackgroundTileFetchDot => Dot is >= 1 and <= 256 or >= 321 and <= 336;
     private bool ScanlinePixelDot => Scanline < 240 && Dot is >= 1 and <= 256;
@@ -43,7 +45,10 @@ internal sealed partial class Rp2C02G
         if (Dot is >= 2 and <= 257 or >= 322 and <= 337)
         {
             backgroundPatternLow = unchecked((ushort)(backgroundPatternLow << 1));
-            backgroundPatternHigh = unchecked((ushort)(backgroundPatternHigh << 1));
+            // Normal tile reloads replace the serial bits before they are seen.
+            // A rendering toggle can skip a reload and expose the high plane's serial 1.
+            // See AccuracyCoin's BG Serial In case.
+            backgroundPatternHigh = unchecked((ushort)((backgroundPatternHigh << 1) | 1));
             backgroundAttributeLow = unchecked((ushort)(backgroundAttributeLow << 1));
             backgroundAttributeHigh = unchecked((ushort)(backgroundAttributeHigh << 1));
         }

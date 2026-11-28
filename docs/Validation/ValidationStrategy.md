@@ -150,3 +150,18 @@ D31 proposes a qualified digital rule for the WRAM case. AccuracyCoin's test acc
 D32 covers the ROM case separately. The published fixture checks the data seen by the resumed CPU and does not measure the bit that entered the DMC shifter. Its controller-D0-high result conflicts with the Mesen-style low-dominant baseline when ROM D0 is low. Decide whether the model needs a distinct qualified retention or sample rule after reviewing those two paths. The current behavior follows the approved D11 policy pending that review.
 
 These menu runs cold-booted for 28,589,440 master edges before input. Controller 1 taps were held for 1,470,000 edges and released for 1,470,000 edges between navigation taps. A run-all pass used Start on the initial header. Page runs moved left to the intended page and pressed A. Individual retests also moved down to their named test before pressing A. The test records all used offset 0.
+
+### PPU rendering qualification
+
+The same AccuracyCoin image and input procedure supplied independent rendering evidence. The Sprite Evaluation page ran at zero-based menu index 18 and the Advanced Background Evaluation page at index 20.
+
+| Run budget, settled edges | Results at boundary |
+|---|---|
+| 191,819,440, Sprite Evaluation page | Sprite Overflow Behavior and Sprite 0 Hit Behavior returned `$01`. The `$2002` Flag Timing case returned `$06`, error 1 for flag clearing. Suddenly Resize Sprite was in progress. Later cases remained unrun. |
+| 160,639,440, isolated `$2002` Flag Timing | Reproduced `$06`. The four sampled bytes at $006C–$006F were `E0 E0 E0 00`. The fixture's primary answer is `E0 E0 80 00`, with another alignment variant in the pinned assembly. |
+| 230,939,440, Advanced Background Evaluation page | Attributes as Tiles and Hybrid Addresses returned `$01`. Stale BG Shift Registers returned `$12`, error 4 for sprite X when rendering is disabled through dot 339. BG Serial In returned `$0A`, error 2 for the skipped-reload case. ALE + Read returned `$0A`, error 2 for the timed `$2007` address effect. |
+| 109,759,440, isolated BG Serial In after the shifter correction | The skipped-reload fixture still returned `$0A`. The shifter correction alone is insufficient for the complete rendering-toggle case. |
+
+D33 covers the flag-clearing result. The fixture describes clearing all three status flags on pre-render dot 1, sampling vblank when the read opens, and observing D6/D5 at CPU sampling. The initial P12 contract holds the whole byte from select assertion. The proposal keeps the raster flag timing and revises only the CPU-port visibility window for the sprite flags. Compare mask bits and pin values through select, flag clear and M2 fall before adopting it.
+
+D34 holds the two blanking behaviors and the `$2007` address effect for follow-up qualification. The background high-plane serial input is now 1, matching the fixture's documented shifter behavior. A directed test checks the bit while shifting and its replacement on normal tile reload. The independent skipped-reload fixture also exercises PPUMASK timing. Mesen 2.1.1 processes one further dot under the old render-enable state before making the new state effective for rendering, unlike the current start-of-next-dot convention. Compare per-dot mask effects and the serial fixture before selecting a revised rule. This is implementation evidence for the delay, and the fixture does not by itself isolate the failing strobe. [Mesen rendering state update](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesPpu.cpp#L1262-L1266) · [Mesen render-enable delay](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesPpu.cpp#L1319-L1355)

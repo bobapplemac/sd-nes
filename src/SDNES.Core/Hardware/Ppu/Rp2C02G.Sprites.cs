@@ -23,6 +23,14 @@ internal sealed partial class Rp2C02G
 
     public byte OamDataLatch => oamReadLatch;
     public int SecondaryOamEvaluationWriteIndex => secondaryWriteAddress;
+    public byte SpriteEvaluationStartAddress => evaluationStartAddress;
+    public int SpriteCopyBytesRemaining => spriteCopyBytesRemaining;
+    public bool PrimaryOamScanWrapped => primaryOamScanWrapped;
+    public int SpriteOverflowCopyBytesRemaining => overflowCopyBytesRemaining;
+    public bool SpriteOverflowCandidateFound => overflowCandidateFound;
+    public int SpriteFetchSlot => spriteFetchSlot;
+    public byte SpriteFetchY => spriteFetchY;
+    public byte SpriteFetchTile => spriteFetchTile;
     public byte ReadPhysicalSecondaryOam(int address) => secondaryOam[address];
 
     private byte SampleOamData() => RenderingAddressingActive ? oamReadLatch : primaryOam[OamAddress];

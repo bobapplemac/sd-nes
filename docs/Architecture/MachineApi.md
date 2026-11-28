@@ -61,6 +61,8 @@ For a background fetch group, follow `Rp2C02G.FetchedTileIndex`, `FetchedAttribu
 
 Trace sprite evaluation with `Rp2C02G.OamDataLatch` and `Rp2C02G.SecondaryOamEvaluationWriteIndex`. The latch records the sprite unit's OAM byte. The six-bit index is the evaluator's next secondary write position, with 32 denoting a full buffer. Use `InspectPhysicalMemory` to read the stored primary or secondary bytes at the same settled boundary.
 
+`SpriteEvaluationStartAddress`, `SpriteCopyBytesRemaining` and `PrimaryOamScanWrapped` show the evaluator's progress. `SpriteOverflowCandidateFound` and `SpriteOverflowCopyBytesRemaining` show the comparison and continuation after secondary OAM fills. During dots 257–320 on a rendering scanline, compare `SpriteFetchSlot`, `SpriteFetchY` and `SpriteFetchTile` with the pattern address on the memory port. The fetch observations retain their last values beyond that window.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

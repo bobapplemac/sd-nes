@@ -327,6 +327,82 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void SpriteObservationFollowsEvaluationAndFetchIntoTheNextScanline()
+    {
+        var chr = new byte[8_192];
+        chr[0x10] = 0x80; // Tile 1, row 0, leftmost pixel opaque.
+        using var machine = StartMachine(
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0xA9, 0x00, 0x8D, 0x03, 0x20,     // Select sprite 0.
+            0xA9, 0x03, 0x8D, 0x04, 0x20,     // Y=3, tile 1, palette 1, X=6.
+            0xA9, 0x01, 0x8D, 0x04, 0x20,
+            0xA9, 0x01, 0x8D, 0x04, 0x20,
+            0xA9, 0x06, 0x8D, 0x04, 0x20,
+            0xA9, 0x3F, 0x8D, 0x06, 0x20,     // Sprite palette entry $3F15 = color $29.
+            0xA9, 0x15, 0x8D, 0x06, 0x20,
+            0xA9, 0x29, 0x8D, 0x07, 0x20,
+            0xA9, 0x14, 0x8D, 0x01, 0x20,     // Enable sprites including the leftmost pixels.
+            0x4C, 0x37, 0x80
+        ], chrRom: chr);
+
+        machine.StepEdges(1_437_000);
+        AdvanceTo(3, 66);
+        const string copyRemaining = "Rp2C02G.SpriteCopyBytesRemaining";
+        const string secondaryIndex = "Rp2C02G.SecondaryOamEvaluationWriteIndex";
+        const string evaluationStart = "Rp2C02G.SpriteEvaluationStartAddress";
+        var acceptedY = machine.GetSnapshot(copyRemaining, secondaryIndex, evaluationStart).Signals;
+        Assert.AreEqual(new SignalReading(3, 0, 3, 0), acceptedY[copyRemaining]);
+        Assert.AreEqual(1U, acceptedY[secondaryIndex].Value);
+        Assert.AreEqual(0U, acceptedY[evaluationStart].Value);
+        AdvanceTo(3, 72);
+        Assert.AreEqual(0U, machine.GetSnapshot(copyRemaining).Signals[copyRemaining].Value);
+        CollectionAssert.AreEqual(new byte[] { 3, 1, 1, 6 },
+            machine.InspectPhysicalMemory(MemoryRegion.SecondaryOam, 0, 4).Bytes.ToArray());
+
+        AdvanceTo(3, 130);
+        const string overflow = "Rp2C02G.SpriteOverflowCandidateFound";
+        const string overflowCopy = "Rp2C02G.SpriteOverflowCopyBytesRemaining";
+        var fullOam = machine.GetSnapshot(secondaryIndex, overflow, overflowCopy).Signals;
+        Assert.AreEqual(32U, fullOam[secondaryIndex].Value);
+        Assert.AreEqual(1U, fullOam[overflow].Value);
+        Assert.AreEqual(3U, fullOam[overflowCopy].Value);
+        AdvanceTo(3, 256);
+        const string wrapped = "Rp2C02G.PrimaryOamScanWrapped";
+        Assert.AreEqual(1U, machine.GetSnapshot(wrapped).Signals[wrapped].Value);
+
+        AdvanceTo(3, 261);
+        const string slot = "Rp2C02G.SpriteFetchSlot";
+        const string fetchY = "Rp2C02G.SpriteFetchY";
+        const string fetchTile = "Rp2C02G.SpriteFetchTile";
+        const string address = "Rp2C02G.MemoryAddress";
+        var fetch = machine.GetSnapshot(slot, fetchY, fetchTile, address).Signals;
+        Assert.AreEqual(0U, fetch[slot].Value);
+        Assert.AreEqual(3U, fetch[fetchY].Value);
+        Assert.AreEqual(1U, fetch[fetchTile].Value);
+        Assert.AreEqual(0x10U, fetch[address].Value);
+        AdvanceTo(3, 265);
+        Assert.AreEqual(new SignalReading(1, 0, 7, 0), machine.GetSnapshot(slot).Signals[slot]);
+
+        using ObservationReader<VideoEvent> video = machine.OpenVideoReader(16);
+        AdvanceTo(4, 7);
+        ObservationBatch<VideoEvent> pixels = video.ReadAvailable();
+        Assert.AreEqual(0UL, pixels.DroppedCount);
+        VideoEvent spritePixel = pixels.Records.Single(record => record.Kind == VideoEventKind.Pixel && record.X == 6);
+        Assert.AreEqual((byte)4, spritePixel.Y);
+        Assert.AreEqual((byte)0x29, spritePixel.PaletteCode);
+
+        void AdvanceTo(int scanline, int dot)
+        {
+            MachineState raster = machine.GetState();
+            for (int waited = 0; waited < 700 && (raster.Scanline, raster.Dot) != (scanline, dot); waited++)
+                raster = machine.StepPpuDot();
+            Assert.AreEqual((scanline, dot), (raster.Scanline, raster.Dot));
+        }
+    }
+
+    [TestMethod]
     public void OamTraceSeparatesHeldCoreAddressFromExternalReadAndWritePins()
     {
         using var machine = StartMachine([0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80]);

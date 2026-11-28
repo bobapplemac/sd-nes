@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I16 are provisionally validated. The standard suite passed 139 tests on SDK 10.0.401, including manual and paced replay, ordered input admission, reset stepping and fault publication. Independent external hardware fixtures remain open. Continue with I17.
+I01 is complete. I02–I17 are provisionally validated. The standard suite passed 142 tests on SDK 10.0.401, including non-invasive live inspection, deterministic traces and independent audio/video readers. Independent external hardware fixtures remain open. Continue with I18.
 
 ## Foundation and hardware
 

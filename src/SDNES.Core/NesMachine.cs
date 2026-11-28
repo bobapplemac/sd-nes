@@ -51,6 +51,7 @@ public sealed partial class NesMachine : IDisposable
         inputSchedule.Clear();
         pendingInputs.Clear();
         latestState = ReadSettledState(Guid.NewGuid(), MachinePowerState.Paused);
+        BeginObservationSession(insertedCartridge);
     });
 
     public void PowerOff() => AdmitControl(() =>
@@ -59,6 +60,7 @@ public sealed partial class NesMachine : IDisposable
             return;
 
         runnerGeneration++;
+        CloseObservationSession();
         motherboard = null;
         pendingInputs.Clear();
         latestState = latestState with
@@ -144,6 +146,7 @@ public sealed partial class NesMachine : IDisposable
     {
         disposed = true;
         runnerGeneration++;
+        CloseObservationSession();
         motherboard = null;
         pendingInputs.Clear();
         return true;
@@ -193,10 +196,12 @@ public sealed partial class NesMachine : IDisposable
                 Fault = new MachineFault(latestState.SessionId, attemptedEdge,
                     exception.Access, exception.SampleAddress, exception.KnownMask)
             };
+            CloseObservationReaders();
             return false;
         }
 
         latestState = ReadSettledState(latestState.SessionId, latestState.PowerState);
+        PublishSettledEdge(board);
         return true;
     }
 

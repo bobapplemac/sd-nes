@@ -59,7 +59,7 @@ public sealed class ReferenceBoardTests
         Assert.IsFalse(board.Ppu.NmiEnabled);
     }
 
-    private static NromCartridge CreateProgramCartridge()
+    internal static NromCartridge CreateProgramCartridge()
     {
         byte[] prg = new byte[16384];
         byte[] resetProgram =

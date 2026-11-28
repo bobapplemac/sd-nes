@@ -1,0 +1,112 @@
+using SDNES.Hardware;
+
+namespace SDNES.Observation;
+
+internal static class SignalCatalog
+{
+    private sealed record SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
+
+    private static readonly SignalSource[] Sources =
+    [
+        Wire("Board.MasterClock", board => board.Oscillator.Clock),
+        Wire("Board.ResetN", board => board.Reset.ResetN, activeLow: true),
+        Address("Board.CpuAddress", 16, board => board.CpuAddress),
+        Bus("Board.CpuData", board => board.CpuData),
+        Wire("Board.WramChipEnableN", board => board.WramChipEnableN, activeLow: true),
+        Wire("Board.PpuCpuChipSelectN", board => board.PpuCpuChipSelectN, activeLow: true),
+        Wire("Board.CartridgeRomSelectN", board => board.CartridgeRomSelectN, activeLow: true),
+        Wire("Board.CiramChipEnableN", board => board.CiramChipEnableN, activeLow: true),
+        Wire("Board.CiramA10", board => board.CiramA10),
+        new(new SignalDescription("Rp2A03G.M2", 1, SignalKind.Wire, false, SignalDirection.Output),
+            board => new SignalReading(board.M2.Value ? 1U : 0U,
+                board.M2Driven.Value ? 1U : 0U, board.M2Driven.Value ? 1U : 0U, 0)),
+        Wire("Rp2A03G.Read", board => board.CpuRead, direction: SignalDirection.Output),
+        Wire("Rp2A03G.NmiN", board => board.NmiN, activeLow: true, direction: SignalDirection.Input),
+        Wire("Rp2A03G.CartridgeIrqN", board => board.CartridgeIrqN, activeLow: true, direction: SignalDirection.Input),
+        Wire("Rp2A03G.ControllerRead1N", board => board.ControllerRead1N, activeLow: true, direction: SignalDirection.Output),
+        Wire("Rp2A03G.ControllerRead2N", board => board.ControllerRead2N, activeLow: true, direction: SignalDirection.Output),
+        Wire("Rp2A03G.Out0", board => board.Out0, direction: SignalDirection.Output),
+        Wire("Rp2A03G.Out1", board => board.Out1, direction: SignalDirection.Output),
+        Wire("Rp2A03G.Out2", board => board.Out2, direction: SignalDirection.Output),
+        Counter("Rp2A03G.CpuCyclePhase", 5, board => (uint)board.Cpu.CpuCyclePhase),
+        Counter("Rp2A03G.DmaGetCycle", 1, board => board.Cpu.DmaGetCycle ? 1U : 0U),
+        Counter("Rp2A03G.A", 8, board => board.Cpu.Core.A),
+        Counter("Rp2A03G.X", 8, board => board.Cpu.Core.X),
+        Counter("Rp2A03G.Y", 8, board => board.Cpu.Core.Y),
+        Counter("Rp2A03G.PC", 16, board => board.Cpu.Core.ProgramCounter),
+        Counter("Rp2A03G.SP", 8, board => board.Cpu.Core.StackPointer),
+        Counter("Rp2A03G.P", 8, board => board.Cpu.Core.ProcessorStatus),
+        Counter("Rp2A03G.InstructionRegister", 8, board => board.Cpu.Core.InstructionRegister),
+        Bus("Rp2C02G.AddressData", board => board.PpuAddressData),
+        Address("Rp2C02G.MemoryAddress", 14, board => board.PpuMemoryAddress),
+        Wire("Rp2C02G.ALE", board => board.PpuAle, direction: SignalDirection.Output),
+        Wire("Rp2C02G.ReadN", board => board.PpuReadN, activeLow: true, direction: SignalDirection.Output),
+        Wire("Rp2C02G.WriteN", board => board.PpuWriteN, activeLow: true, direction: SignalDirection.Output),
+        Counter("Rp2C02G.PPUCTRL", 8, board => board.Ppu.Control),
+        Counter("Rp2C02G.PPUMASK", 8, board => board.Ppu.Mask),
+        Counter("Rp2C02G.OAMADDR", 8, board => board.Ppu.OamAddress),
+        Counter("Rp2C02G.v", 15, board => board.Ppu.CurrentVramAddress),
+        Counter("Rp2C02G.t", 15, board => board.Ppu.TemporaryVramAddress),
+        Counter("Rp2C02G.FineX", 3, board => board.Ppu.FineX),
+        Counter("Rp2C02G.Vblank", 1, board => board.Ppu.Vblank ? 1U : 0U),
+        Counter("Rp2C02G.SpriteZeroHit", 1, board => board.Ppu.SpriteZeroHit ? 1U : 0U),
+        Counter("Rp2C02G.SpriteOverflow", 1, board => board.Ppu.SpriteOverflow ? 1U : 0U),
+        Counter("Rp2C02G.Scanline", 9, board => (uint)board.Ppu.Scanline),
+        Counter("Rp2C02G.Dot", 9, board => (uint)board.Ppu.Dot),
+        Counter("Apu.FrameSequenceAge", 16, board => (uint)board.Cpu.Apu.FrameSequenceAge),
+        Counter("Apu.FrameIrqRequested", 1, board => board.Cpu.Apu.Status.FrameInterruptRequested ? 1U : 0U),
+        Counter("Apu.DmcIrqRequested", 1, board => board.Cpu.Apu.Dmc.InterruptRequested ? 1U : 0U),
+        Counter("Apu.Pulse1Level", 4, board => board.Cpu.Apu.Pulse1.DigitalLevel),
+        Counter("Apu.Pulse2Level", 4, board => board.Cpu.Apu.Pulse2.DigitalLevel),
+        Counter("Apu.TriangleLevel", 4, board => board.Cpu.Apu.Triangle.DigitalLevel),
+        Counter("Apu.NoiseLevel", 4, board => board.Cpu.Apu.Noise.DigitalLevel),
+        Counter("Apu.DmcLevel", 7, board => board.Cpu.Apu.Dmc.DigitalLevel)
+    ];
+
+    private static readonly Dictionary<string, int> Indices = Sources
+        .Select((source, index) => (source.Description.Id, index))
+        .ToDictionary(entry => entry.Id, entry => entry.index, StringComparer.Ordinal);
+
+    public static IReadOnlyList<SignalDescription> Descriptions { get; } =
+        Array.AsReadOnly(Sources.Select(source => source.Description).ToArray());
+
+    public static int IndexOf(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (!Indices.TryGetValue(id, out int index))
+            throw new ArgumentException($"Unknown signal '{id}'.", nameof(id));
+        return index;
+    }
+
+    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target)
+    {
+        for (int index = 0; index < Sources.Length; index++)
+            target[index] = Sources[index].Read(board);
+    }
+
+    private static SignalSource Wire(string id, Func<Motherboard, Signal> source,
+        bool activeLow = false, SignalDirection? direction = null) =>
+        new(new SignalDescription(id, 1, SignalKind.Wire, activeLow, direction),
+            board => new SignalReading(source(board).Value ? 1U : 0U, 1, 1, 0));
+
+    private static SignalSource Address(string id, int width, Func<Motherboard, AddressBus16> source)
+    {
+        uint widthMask = (1U << width) - 1;
+        return new(new SignalDescription(id, width, SignalKind.AddressBus, false),
+            board => new SignalReading(source(board).Value, widthMask, widthMask, 0));
+    }
+
+    private static SignalSource Bus(string id, Func<Motherboard, DataBus8> readBus) =>
+        new(new SignalDescription(id, 8, SignalKind.BidirectionalDataBus, false, SignalDirection.Bidirectional), board =>
+        {
+            DataBus8 bus = readBus(board);
+            return new SignalReading(bus.Value, bus.DrivenMask, bus.KnownMask, bus.ConflictMask);
+        });
+
+    private static SignalSource Counter(string id, int width, Func<Motherboard, uint> readValue)
+    {
+        uint widthMask = (1U << width) - 1;
+        return new(new SignalDescription(id, width, SignalKind.RegisterOrCounter, false),
+            board => new SignalReading(readValue(board), 0, widthMask, 0));
+    }
+}

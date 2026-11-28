@@ -37,6 +37,8 @@ Use a short synchronization boundary around admission, the hardware edge and sna
 
 Trace stores the boundary convention explicitly. Same-timestamp transient sampling needed for a specific validation is observed through a directed fixture at the documented local boundary. Instrumentation uses settled values for general captures. The initial version exposes read-only observation, deterministic input and the named controls. Save states, reverse stepping, artificial signal forcing and remote transport are deferred. [Frontend consumers](../Frontends/FrontendPlan.md)
 
+The bounded readers keep the newest records and report the cumulative number dropped since attachment. Triggered traces include the attachment sample and a fresh sample at the trigger edge. A powered-off or faulted session closes its readers so existing records can be drained. After a fault, selected-signal snapshots retain the last successful edge. New physical reads require an operational board because the failed edge may have already partially changed chip storage.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

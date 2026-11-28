@@ -1,0 +1,108 @@
+using SDNES.Cartridges;
+using SDNES.Core.Tests.Hardware;
+using SDNES.Observation;
+
+namespace SDNES.Core.Tests;
+
+[TestClass]
+public sealed class ObservationTests
+{
+    [TestMethod]
+    public void PhysicalReadsDuringActiveRenderingLeaveTheLaterTraceUnchanged()
+    {
+        using var observed = new NesMachine();
+        using var control = new NesMachine();
+        foreach (NesMachine machine in new[] { observed, control })
+        {
+            machine.InsertCartridge(ReferenceBoardTests.CreateProgramCartridge());
+            machine.PowerOn();
+            Assert.AreEqual(MachinePowerState.Paused, machine.StepEdges(1_440_000).PowerState);
+        }
+        Assert.AreEqual(8U, observed.GetSnapshot("Rp2C02G.PPUMASK").Signals["Rp2C02G.PPUMASK"].Value);
+
+        string[] selected = ["Board.CpuData", "Rp2C02G.v", "Rp2C02G.ALE", "Rp2A03G.NmiN"];
+        using TraceCapture observedTrace = observed.CreateTraceCapture(selected, 1_048);
+        MachineSnapshot before = observed.GetSnapshot(selected);
+        PhysicalMemoryRead oam = observed.InspectPhysicalMemory(MemoryRegion.PrimaryOam, 7, 12);
+        PhysicalMemoryRead vram = observed.InspectPhysicalMemory(MemoryRegion.Ciram, 0, 8);
+        PhysicalMemoryRead palette = observed.InspectPhysicalMemory(MemoryRegion.Palette, 0, 1);
+        Assert.AreEqual(before.State.SessionId, oam.SessionId);
+        Assert.AreEqual(before.State.Edge, oam.Edge);
+        Assert.AreEqual(12, oam.Bytes.Count);
+        Assert.AreEqual((byte)0, vram.Bytes[0]);
+        Assert.AreEqual((byte)0x30, palette.Bytes[0]);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<byte>)oam.Bytes)[0] = 0xFF);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => observed.InspectPhysicalMemory(MemoryRegion.Wram, 1, int.MaxValue));
+
+        using TraceCapture controlTrace = control.CreateTraceCapture(selected, 1_048);
+        observed.StepEdges(300);
+        control.StepEdges(300);
+        CollectionAssert.AreEqual(controlTrace.ReadAvailable().Records.ToArray(), observedTrace.ReadAvailable().Records.ToArray());
+        Assert.AreEqual(1_440_000UL, before.State.Edge);
+        Assert.IsTrue(before.Signals.ContainsKey("Rp2C02G.v"));
+    }
+
+    [TestMethod]
+    public void TraceTriggerRecordsKnownDriverMaskAndKeepsEachReadersOverrunIndependent()
+    {
+        using var machine = StartMachine([0x4C, 0, 0x80]);
+        const string m2 = "Rp2A03G.M2";
+        const string master = "Board.MasterClock";
+        TraceTrigger trigger = new(m2, TraceTriggerKind.Rising, 1);
+        using TraceCapture complete = machine.CreateTraceCapture([m2, master], 128, trigger);
+        using TraceCapture shortTrace = machine.CreateTraceCapture([m2, master], 1, trigger);
+        machine.StepEdges(40);
+        ObservationBatch<TraceRecord> batch = complete.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        Assert.AreEqual(new TraceRecord(0, m2, TraceRecordKind.Initial, new SignalReading(0, 0, 0, 0)), batch.Records[0]);
+        TraceRecord transition = batch.Records.First(record => record.Kind == TraceRecordKind.Trigger);
+        Assert.AreEqual(new TraceRecord(33, m2, TraceRecordKind.Trigger, new SignalReading(1, 1, 1, 0)), transition);
+        Assert.IsTrue(shortTrace.ReadAvailable().DroppedCount > 0);
+        shortTrace.Dispose();
+        machine.SetPacing(2_000);
+        machine.Start();
+        Assert.IsTrue(SpinWait.SpinUntil(() => machine.GetState().Edge >= 58, TimeSpan.FromSeconds(5)));
+        machine.Pause();
+        ulong pausedEdge = machine.GetState().Edge;
+        Assert.AreEqual(pausedEdge, complete.ReadAvailable().Records.Last().Edge);
+        machine.PowerOff();
+        Assert.IsTrue(complete.ReadAvailable().Closed);
+    }
+
+    [TestMethod]
+    public void DigitalAudioAndVideoUseIndependentBoundedStreamsOfSettledEdges()
+    {
+        using var machine = StartMachine([0xA9, 0x37, 0x8D, 0x11, 0x40, 0x4C, 5, 0x80]);
+        using ObservationReader<AudioEvent> audio = machine.OpenAudioReader(8);
+        using ObservationReader<VideoEvent> video = machine.OpenVideoReader(128);
+        using ObservationReader<VideoEvent> smallVideo = machine.OpenVideoReader(2);
+        machine.StepEdges(440);
+
+        ObservationBatch<AudioEvent> audioBatch = audio.ReadAvailable();
+        Assert.AreEqual(2, audioBatch.Records.Count);
+        Assert.AreEqual(0UL, audioBatch.Records[0].Edge);
+        Assert.AreEqual((byte)15, audioBatch.Records[0].Triangle);
+        Assert.AreEqual((byte)0x37, audioBatch.Records[1].Dmc);
+        Assert.AreEqual(0UL, audio.ReadAvailable().DroppedCount);
+        ObservationBatch<VideoEvent> videoBatch = video.ReadAvailable();
+        ulong frameEdge = videoBatch.Records[0].Edge;
+        Assert.AreEqual(24UL, frameEdge);
+        Assert.AreEqual(VideoEventKind.FrameStart, videoBatch.Records[0].Kind);
+        Assert.AreEqual(frameEdge + 8, videoBatch.Records[1].Edge);
+        Assert.AreEqual((byte)0, videoBatch.Records[1].X);
+        Assert.AreEqual(0UL, videoBatch.DroppedCount);
+        Assert.IsTrue(smallVideo.ReadAvailable().DroppedCount > 0);
+    }
+
+    private static NesMachine StartMachine(byte[] program)
+    {
+        byte[] prg = new byte[16_384];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var machine = new NesMachine();
+        machine.InsertCartridge(NromCartridge.Create(
+            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8_192]));
+        machine.PowerOn();
+        return machine;
+    }
+}

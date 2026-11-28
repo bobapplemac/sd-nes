@@ -31,6 +31,8 @@ Use `9e0f075` for provisional G0, `a77b7ab` for the isolated combined timing evi
 
 For source review, start at the [motherboard edge order](../../src/SDNES.Core/Hardware/Motherboard.cs) and follow a closing SRAM write through bus resolution. Next trace one [CPU indexed operation](../../src/SDNES.Core/Hardware/Cpu/CpuCore.BusCycles.cs) and a [DMC GET that holds OAM](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.Dma.cs). Then follow an [ALE-to-pattern fetch](../../src/SDNES.Core/Hardware/Ppu/Rp2C02G.MemoryPort.cs), a [pulse timer reload and output gate](../../src/SDNES.Core/Hardware/Apu/PulseChannel.cs), and [NROM nametable mirroring and CHR select](../../src/SDNES.Core/Hardware/NromBoard.cs).
 
+For the pending timing proposals, switch to the separate local review worktree or inspect `af4643f` directly with Git. Start with `Motherboard.ResolveCpuDataPins` and `Rp2A03G.SampleDmaRead` for the D31/D32 qualification. Then follow `Rp2C02G.CpuPort`, `Rp2C02G.MemoryPort` and `Rp2C02G.Sprites` for the PPU proposals. `1e8e03a` isolates the D34 copy experiment from those changes. The [reproduction record](../Validation/ValidationStrategy.md#combined-timing-experiment) gives the commit ranges and test settings.
+
 ## Review queue
 
 The [G0 assessment](#g0-readiness-assessment) records provisional authorization separately from the delegation. The entries below document implementation and validation evidence for the owner's source review.

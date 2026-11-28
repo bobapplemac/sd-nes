@@ -29,6 +29,7 @@ public sealed class PhysicalMemoryPageTests
         Assert.AreEqual(settled.Edge, wram.Edge);
         Assert.AreEqual(0x0F, wram.ChipOffset);
         Assert.AreEqual(18, wram.Length);
+        Assert.AreEqual(0x800, wram.RegionCapacity);
         CollectionAssert.AreEqual(new[] { 0x0F, 0x10, 0x20 }, wram.Rows.Select(row => row.ChipOffset).ToArray());
         CollectionAssert.AreEqual(new[] { 1, 16, 1 }, wram.Rows.Select(row => row.Bytes.Count).ToArray());
         CollectionAssert.AreEqual(new byte[] { 0x5A }, wram.Rows[0].Bytes.ToArray());
@@ -39,7 +40,41 @@ public sealed class PhysicalMemoryPageTests
         PhysicalMemoryPage empty = PhysicalMemoryPage.Capture(machine, MemoryRegion.Wram, 0x800, 0);
         Assert.AreEqual(0x800, empty.ChipOffset);
         Assert.AreEqual(0, empty.Length);
+        Assert.AreEqual(0x800, empty.RegionCapacity);
         Assert.HasCount(0, empty.Rows);
+    }
+
+    [TestMethod]
+    public void CartridgePagesKeepThePhysicalCapacityOfTheirCapturedSession()
+    {
+        using var machine = new NesMachine();
+        InsertCartridgeAndPowerOn(NromVariant.Nrom128, 0x4000, lastPrgByte: 0x5A);
+        PhysicalMemoryPage firstPrgPage = PhysicalMemoryPage.Capture(machine, MemoryRegion.PrgRom, 0x3FFF, 1);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+            () => PhysicalMemoryPage.Capture(machine, MemoryRegion.PrgRom, 0x4000, 1));
+        PhysicalMemoryRead firstChrRead = machine.InspectPhysicalMemory(MemoryRegion.ChrRom, 0x2000, 0);
+        Assert.AreEqual(0x2000, firstChrRead.RegionCapacity);
+        Assert.HasCount(0, firstChrRead.Bytes);
+
+        machine.PowerOff();
+        InsertCartridgeAndPowerOn(NromVariant.Nrom256, 0x8000, lastPrgByte: 0x96);
+        PhysicalMemoryPage secondPrgPage = PhysicalMemoryPage.Capture(machine, MemoryRegion.PrgRom, 0x7FFF, 1);
+
+        Assert.AreEqual(0x4000, firstPrgPage.RegionCapacity);
+        Assert.AreEqual(0x8000, secondPrgPage.RegionCapacity);
+        Assert.AreEqual((byte)0x5A, firstPrgPage.Rows.Single().Bytes.Single());
+        Assert.AreEqual((byte)0x96, secondPrgPage.Rows.Single().Bytes.Single());
+        Assert.AreEqual(firstChrRead.SessionId, firstPrgPage.SessionId);
+        Assert.AreNotEqual(firstPrgPage.SessionId, secondPrgPage.SessionId);
+        Assert.AreEqual(machine.GetState().SessionId, secondPrgPage.SessionId);
+
+        void InsertCartridgeAndPowerOn(NromVariant variant, int prgCapacity, byte lastPrgByte)
+        {
+            byte[] prg = new byte[prgCapacity];
+            prg[^1] = lastPrgByte;
+            machine.InsertCartridge(NromCartridge.Create(variant, NametableMirroring.Horizontal, prg, new byte[8192]));
+            machine.PowerOn();
+        }
     }
 
     [TestMethod]
@@ -61,6 +96,7 @@ public sealed class PhysicalMemoryPageTests
 
         Assert.AreEqual(before.State.SessionId, page.SessionId);
         Assert.AreEqual(before.State.Edge, page.Edge);
+        Assert.AreEqual(256, page.RegionCapacity);
         CollectionAssert.AreEqual(raw.Bytes.ToArray(), page.Rows.SelectMany(row => row.Bytes).ToArray());
         MachineSnapshot after = machine.GetSnapshot(selectedSignals);
         Assert.AreEqual(before.State, after.State);

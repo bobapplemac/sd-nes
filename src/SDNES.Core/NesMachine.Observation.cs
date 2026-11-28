@@ -57,7 +57,10 @@ public sealed partial class NesMachine
         var bytes = new byte[length];
         for (int index = 0; index < bytes.Length; index++)
             bytes[index] = storage.ReadByte(offset + index);
-        return new PhysicalMemoryRead(latestState.SessionId, latestState.Edge, region, offset, Array.AsReadOnly(bytes));
+        return new PhysicalMemoryRead(latestState.SessionId, latestState.Edge, region, offset, Array.AsReadOnly(bytes))
+        {
+            RegionCapacity = storage.Capacity
+        };
     });
 
     public TraceCapture CreateTraceCapture(string[] signalIds, int capacity, TraceTrigger? trigger = null)

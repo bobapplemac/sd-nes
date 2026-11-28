@@ -13,6 +13,7 @@ public sealed record PhysicalMemoryPage(
     IReadOnlyList<PhysicalMemoryRow> Rows)
 {
     public const int BytesPerRow = 16;
+    public int RegionCapacity { get; init; }
 
     public static PhysicalMemoryPage Capture(NesMachine machine, MemoryRegion region, int chipOffset, int length)
     {
@@ -37,6 +38,6 @@ public sealed record PhysicalMemoryPage(
         }
 
         return new PhysicalMemoryPage(read.SessionId, read.Edge, read.Region, read.Offset,
-            read.Bytes.Count, rows.AsReadOnly());
+            read.Bytes.Count, rows.AsReadOnly()) { RegionCapacity = read.RegionCapacity };
     }
 }

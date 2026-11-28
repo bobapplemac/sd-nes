@@ -33,6 +33,8 @@ public sealed class HardwareExplorerTests
         Assert.IsTrue(apu.Signals.Any(signal => signal.Description.Id == "Apu.Pulse1.TimerDivider"));
         HardwareExplorerSection decoder = before.Sections.Single(section => section.Label == "U3 · CPU address decoder");
         Assert.IsNotNull(decoder.ModelingNote);
+        HardwareExplorerSignal cpuBusValid = decoder.Signals.Single(signal => signal.Description.Id == "Board.CpuBusValid");
+        Assert.AreEqual<SignalReading?>(new SignalReading(0, 1, 1, 0), cpuBusValid.Reading);
         Assert.IsTrue(decoder.Signals.Any(signal => signal.Description.Id == "Board.WramChipEnableN"));
 
         CollectionAssert.AreEquivalent(Enum.GetValues<MemoryRegion>(),

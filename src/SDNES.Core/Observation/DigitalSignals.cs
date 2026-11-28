@@ -43,4 +43,7 @@ public enum MemoryRegion
 }
 
 public sealed record PhysicalMemoryRead(
-    Guid SessionId, ulong Edge, MemoryRegion Region, int Offset, IReadOnlyList<byte> Bytes);
+    Guid SessionId, ulong Edge, MemoryRegion Region, int Offset, IReadOnlyList<byte> Bytes)
+{
+    public int RegionCapacity { get; init; }
+}

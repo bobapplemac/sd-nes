@@ -60,7 +60,8 @@ public sealed record HardwareExplorerSnapshot(
     {
         "Board.MasterClock" or "Board.ResetN" => BoardSection.ClockAndReset,
         "Board.LatchedPpuLowAddress" => BoardSection.AddressLatch,
-        "Board.WramChipEnableN" or "Board.PpuCpuChipSelectN" or "Board.CartridgeRomSelectN" => BoardSection.CpuDecoder,
+        "Board.CpuBusValid" or "Board.WramChipEnableN" or "Board.PpuCpuChipSelectN" or "Board.CartridgeRomSelectN"
+            => BoardSection.CpuDecoder,
         "Board.CiramAddress" or "Board.CiramChipEnableN" or "Board.CiramA10" => BoardSection.Ciram,
         "Board.ControllerSerial1N" or "Board.ControllerSerial2N" => BoardSection.ControllerBuffers,
         _ when signalId.StartsWith("Rp2C02G.", StringComparison.Ordinal) => BoardSection.Ppu,

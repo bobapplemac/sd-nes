@@ -21,6 +21,11 @@ public sealed record MachineState(
     int Dot,
     MachineFault? Fault);
 
+public sealed record MachineControlSnapshot(
+    MachineState State,
+    bool CartridgeInserted,
+    double? TargetMasterEdgesPerSecond);
+
 public enum MachineInputKind
 {
     ControllerButtons,

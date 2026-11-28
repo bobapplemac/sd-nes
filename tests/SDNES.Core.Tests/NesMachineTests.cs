@@ -76,6 +76,51 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
+    public void ControlSnapshotsReportSharedPacingAndCartridgeStateAtTheAdmittedBoundary()
+    {
+        using var machine = new NesMachine();
+        MachineControlSnapshot empty = machine.GetControlSnapshot();
+        Assert.AreEqual(MachinePowerState.Off, empty.State.PowerState);
+        Assert.IsFalse(empty.CartridgeInserted);
+        Assert.IsNull(empty.TargetMasterEdgesPerSecond);
+
+        machine.InsertCartridge(CreateCartridge());
+        machine.SetPacing(0.001);
+        MachineControlSnapshot loaded = machine.GetControlSnapshot();
+        Assert.AreEqual(MachinePowerState.Off, loaded.State.PowerState);
+        Assert.IsTrue(loaded.CartridgeInserted);
+        Assert.AreEqual(0.001, loaded.TargetMasterEdgesPerSecond);
+
+        machine.PowerOn();
+        Assert.AreEqual(1UL, machine.StepEdges(1).Edge);
+        machine.Start();
+        MachineControlSnapshot slow = machine.GetControlSnapshot();
+        Assert.AreEqual(MachinePowerState.Running, slow.State.PowerState);
+        Assert.AreEqual(1UL, slow.State.Edge);
+        Assert.AreEqual(0.001, slow.TargetMasterEdgesPerSecond);
+        Assert.ThrowsExactly<InvalidOperationException>(() => machine.StepEdges(1));
+
+        machine.SetPacing(20_000);
+        Assert.IsTrue(SpinWait.SpinUntil(() => machine.GetControlSnapshot().State.Edge >= 24, TimeSpan.FromSeconds(5)));
+        machine.Pause();
+        MachineControlSnapshot paused = machine.GetControlSnapshot();
+        Assert.AreEqual(machine.GetState(), paused.State);
+        Assert.AreEqual(MachinePowerState.Paused, paused.State.PowerState);
+        Assert.AreEqual(20_000d, paused.TargetMasterEdgesPerSecond);
+        Assert.AreEqual(slow.State.SessionId, paused.State.SessionId);
+        Assert.AreEqual(0.001, slow.TargetMasterEdgesPerSecond);
+
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => machine.SetPacing(double.PositiveInfinity));
+        Assert.AreEqual(paused, machine.GetControlSnapshot());
+        machine.SetPacing(null);
+        Assert.AreEqual(paused with { TargetMasterEdgesPerSecond = null }, machine.GetControlSnapshot());
+        machine.PowerOff();
+        Assert.IsTrue(machine.GetControlSnapshot().CartridgeInserted);
+        machine.EjectCartridge();
+        Assert.IsFalse(machine.GetControlSnapshot().CartridgeInserted);
+    }
+
+    [TestMethod]
     public void UndefinedSettledReadStopsWithTheLastSuccessfulSnapshot()
     {
         using var machine = new NesMachine();

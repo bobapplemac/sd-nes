@@ -148,6 +148,9 @@ public sealed partial class NesMachine : IDisposable
 
     public MachineState GetState() => AdmitControl(() => latestState);
 
+    public MachineControlSnapshot GetControlSnapshot() => AdmitControl(() =>
+        new MachineControlSnapshot(latestState, insertedCartridge is not null, masterEdgesPerSecond));
+
     public IReadOnlyList<ScheduledInput> GetInputSchedule() =>
         AdmitControl(() => Array.AsReadOnly(inputSchedule.ToArray()));
 

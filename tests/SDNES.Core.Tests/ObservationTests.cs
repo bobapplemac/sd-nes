@@ -304,6 +304,64 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void PulseObservationDistinguishesEnvelopeDecayFromSweepMuting()
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x03, 0x8D, 0x15, 0x40,                    // Enable both pulse length counters.
+            0xA9, 0xA0, 0x8D, 0x00, 0x40, 0x8D, 0x04, 0x40,  // Duty 2, looping envelope, period 0.
+            0xA9, 0xB9, 0x8D, 0x01, 0x40, 0x8D, 0x05, 0x40,  // Sweep enabled, negate, shift 1.
+            0xA9, 0x10, 0x8D, 0x02, 0x40, 0x8D, 0x06, 0x40,  // Timer period 16 on both channels.
+            0xA9, 0x18, 0x8D, 0x03, 0x40, 0x8D, 0x07, 0x40,
+            0x4C, 0x25, 0x80
+        ]);
+        const string pulse1Target = "Apu.Pulse1.SweepTarget";
+        const string pulse2Target = "Apu.Pulse2.SweepTarget";
+        const string pulse1Period = "Apu.Pulse1.TimerPeriod";
+        const string pulse2Period = "Apu.Pulse2.TimerPeriod";
+        const string pulse1Mute = "Apu.Pulse1.SweepMutes";
+        const string pulse2Mute = "Apu.Pulse2.SweepMutes";
+        const string pulse1Duty = "Apu.Pulse1.DutyHigh";
+        const string pulse1Level = "Apu.Pulse1Level";
+        const string pulse2Level = "Apu.Pulse2Level";
+        const string envelopeDecay = "Apu.Pulse1.EnvelopeDecayLevel";
+        const string envelopeRestart = "Apu.Pulse1.EnvelopeRestartPending";
+        const string sweepReload = "Apu.Pulse1.SweepReloadPending";
+        const string sweepDivider = "Apu.Pulse1.SweepDivider";
+        machine.StepEdges(1_200);
+        var before = machine.GetSnapshot(pulse1Target, pulse2Target, envelopeRestart, sweepReload).Signals;
+        Assert.AreEqual(new SignalReading(7, 0, 0xFFF, 0), before[pulse1Target]);
+        Assert.AreEqual(new SignalReading(8, 0, 0xFFF, 0), before[pulse2Target]);
+        Assert.AreEqual(1U, before[envelopeRestart].Value);
+        Assert.AreEqual(1U, before[sweepReload].Value);
+
+        using var trace = machine.CreateTraceCapture([pulse1Period, pulse2Period, pulse1Mute, pulse2Mute, pulse1Duty,
+            pulse1Level, pulse2Level, envelopeDecay, envelopeRestart, sweepReload, sweepDivider], 2_048);
+        machine.StepEdges(360_000);
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord envelopeLoaded = batch.Records.Single(record => record.SignalId == envelopeDecay && record.Reading.Value == 15);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == envelopeLoaded.Edge
+            && record.SignalId == envelopeRestart && record.Reading.Value == 0));
+        TraceRecord muted = batch.Records.Single(record => record.SignalId == pulse1Mute && record.Reading.Value == 1);
+        Assert.IsTrue(muted.Edge > envelopeLoaded.Edge);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == muted.Edge
+            && record.SignalId == pulse1Period && record.Reading.Value == 7));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == muted.Edge
+            && record.SignalId == pulse2Period && record.Reading.Value == 8));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == muted.Edge
+            && record.SignalId == sweepDivider && record.Reading.Value == 3));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == muted.Edge
+            && record.SignalId == sweepReload && record.Reading.Value == 0));
+        Assert.AreEqual(0U, batch.Records.Single(record => record.SignalId == pulse2Mute).Reading.Value);
+        TraceRecord highWhileMuted = batch.Records.First(record => record.Edge > muted.Edge
+            && record.SignalId == pulse1Duty && record.Reading.Value == 1);
+        Assert.AreEqual(0U, batch.Records.Last(record => record.Edge <= highWhileMuted.Edge
+            && record.SignalId == pulse1Level).Reading.Value);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge > muted.Edge && record.SignalId == pulse2Level && record.Reading.Value == 14));
+    }
+
+    [TestMethod]
     public void TriangleObservationFollowsQuarterFrameReloadToTheFirstDacStep()
     {
         using var machine = StartMachine(

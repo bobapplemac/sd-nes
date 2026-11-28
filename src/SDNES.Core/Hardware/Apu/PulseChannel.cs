@@ -17,17 +17,13 @@ internal sealed class PulseChannel(bool pulseOne)
     public ushort TimerPeriod { get; private set; }
     public ushort TimerDivider { get; private set; }
     public byte DutyIndex { get; private set; }
+    public bool DutyHigh => (DutyPattern[duty] & (1 << DutyIndex)) != 0;
+    public byte SweepDivider => sweepDivider;
+    public bool SweepReloadPending => sweepReloadPending;
+    public VolumeEnvelope Envelope => envelope;
+    public byte DigitalLevel => DutyHigh && Length.Value != 0 && !SweepMutes ? envelope.Level : (byte)0;
 
-    public byte DigitalLevel
-    {
-        get
-        {
-            bool dutyHigh = (DutyPattern[duty] & (1 << DutyIndex)) != 0;
-            return dutyHigh && Length.Value != 0 && !SweepMutes ? envelope.Level : (byte)0;
-        }
-    }
-
-    private int SweepTarget
+    public int SweepTarget
     {
         get
         {
@@ -41,7 +37,7 @@ internal sealed class PulseChannel(bool pulseOne)
         }
     }
 
-    private bool SweepMutes => TimerPeriod < 8 || SweepTarget > 0x07FF;
+    public bool SweepMutes => TimerPeriod < 8 || SweepTarget > 0x07FF;
 
     public void LatchDutyAndEnvelope(byte data)
     {

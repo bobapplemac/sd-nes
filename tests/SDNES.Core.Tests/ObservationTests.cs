@@ -116,8 +116,39 @@ public sealed class ObservationTests
         TraceRecord bitClock = batch.Records.First(record => record.SignalId == bitsRemaining && record.Kind == TraceRecordKind.Change);
         Assert.AreEqual(7U, bitClock.Reading.Value);
         Assert.IsGreaterThan(rateWrite.Edge, bitClock.Edge);
-        TraceRecord dividerOnReload = batch.Records.Single(record => record.SignalId == timerRemaining && record.Edge == bitClock.Edge);
-        Assert.AreEqual(54U, dividerOnReload.Reading.Value);
+        TraceRecord dividerAtExpiry = batch.Records.Single(record => record.SignalId == timerRemaining && record.Edge == bitClock.Edge);
+        Assert.AreEqual(0U, dividerAtExpiry.Reading.Value);
+        TraceRecord firstCountAfterReload = batch.Records.Single(record => record.SignalId == timerRemaining && record.Edge == bitClock.Edge + 24);
+        Assert.AreEqual(53U, firstCountAfterReload.Reading.Value);
+    }
+
+    [TestMethod]
+    [DataRow(206, true, 0, 54)]
+    [DataRow(208, false, 1, 54)]
+    [DataRow(207, true, 2, 428)]
+    public void DmcTimerUsesTheRateWrittenThroughTheExpiryCycle(
+        int twoCycleNops, bool addThreeCycleRead, int writeCloseCyclesAfterExpiry, int expectedIntervalCpuCycles)
+    {
+        List<byte> program = [0xA9, 0x0F]; // LDA #$0F selects the shortest period for the $4010 write.
+        for (int nop = 0; nop < twoCycleNops; nop++)
+            program.Add(0xEA);
+        if (addThreeCycleRead)
+            program.AddRange([0x24, 0x00]); // BIT $00 moves the write by three CPU cycles.
+        program.AddRange([0x8D, 0x10, 0x40]); // STA $4010
+        ushort loopAddress = (ushort)(0x8000 + program.Count);
+        program.AddRange([0x4C, (byte)loopAddress, (byte)(loopAddress >> 8)]);
+
+        using var machine = StartMachine(program.ToArray());
+        const string reloadPeriod = "Apu.DmcReloadPeriodCpuCycles";
+        const string bitsRemaining = "Apu.DmcBitsRemaining";
+        using var trace = machine.CreateTraceCapture([reloadPeriod, bitsRemaining], 32);
+        machine.StepEdges(21_000);
+
+        IReadOnlyList<TraceRecord> records = trace.ReadAvailable().Records;
+        TraceRecord rateWrite = records.Single(record => record.SignalId == reloadPeriod && record.Kind == TraceRecordKind.Change);
+        TraceRecord[] bitClocks = records.Where(record => record.SignalId == bitsRemaining && record.Kind == TraceRecordKind.Change).ToArray();
+        Assert.AreEqual((ulong)(writeCloseCyclesAfterExpiry * 24), rateWrite.Edge - bitClocks[0].Edge);
+        Assert.AreEqual((ulong)(expectedIntervalCpuCycles * 24), bitClocks[1].Edge - bitClocks[0].Edge);
     }
 
     [TestMethod]

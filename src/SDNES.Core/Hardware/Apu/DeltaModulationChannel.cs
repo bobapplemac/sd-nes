@@ -66,11 +66,12 @@ internal sealed class DeltaModulationChannel
         if (loadDelay > 0 && --loadDelay == 0 && BufferEmpty && BytesRemaining != 0)
             HaltRequest = DmcHaltRequest.Load;
 
-        if (--timerDivider == 0)
-        {
+        // Expiry clocks the bit. The next CPU boundary captures the rate for
+        // the next interval, after a $4010 write in the expiry cycle closes.
+        if (timerDivider == 0)
             timerDivider = ReloadPeriodCpuCycles;
+        if (--timerDivider == 0)
             ClockOutputBit();
-        }
 
         // A concurrent delta clock still shifts once. The direct load wins at the DAC.
         if (pendingDirectLevel is byte directLevel)

@@ -2,7 +2,7 @@ requirement_id,owning_spec,planning_task,verification_area,implementation_task,t
 PRJ-R001,PRJ-001,P14,VAL-008,I01/I16,VAL-API-001,Provisional implementation evidence recorded
 PRJ-R002,PRJ-001,P06,VAL-007,I03/I04/I09/I15,VAL-BOARD-001/VAL-CART-001/VAL-012,Provisional implementation evidence recorded
 PRJ-R003,PRJ-001,P08,VAL-003,I04/I08/I10/I14/I15,VAL-CLOCK-001/VAL-PPU-005/VAL-SOC-005,Directed tests pass. D31/D32 qualification open
-PRJ-R004,PRJ-001,P09-P13,VAL-004/005/006,I05/I07/I10/I12/I13/I14,VAL-CPU-001–007/VAL-PPU-006/VAL-PPU-007/VAL-APU-001–009,Directed and sampled external validation. Timing qualification open
+PRJ-R004,PRJ-001,P09-P13,VAL-004/005/006,I05/I07/I10/I12/I13/I14,VAL-CPU-001–007/VAL-PPU-006/VAL-PPU-007/VAL-APU-001–010,Directed and sampled external validation. Timing qualification open
 PRJ-R005,PRJ-001,P15/P16/P17,VAL-009/010,I03/I17/I20,VAL-API-002/VAL-UI-003,Core inspection passes. Workbench validation pending
 PRJ-R006,PRJ-001,P14,VAL-009,I04/I16/I17,VAL-API-001/VAL-API-003,Provisional implementation evidence recorded
 PRJ-R007,PRJ-001,P05,VAL-003,I04/I08/I10,VAL-CLOCK-001/VAL-PPU-001,Provisional implementation evidence recorded
@@ -50,7 +50,7 @@ HW-002,ARC-002/HW-002,P05/P08,VAL-003,I04/I08/I10,VAL-CLOCK-001,Provisional impl
 HW-003,HW-003,P06/P08,VAL-002,I03/I09,VAL-SRAM-001–004/VAL-CART-001,Provisional implementation evidence recorded
 CPU-001–007,CPU-001–007,P09,VAL-004,I05/I06/I07,VAL-CPU-001–007,Directed tests and all 2560000 pinned single-step cases pass. Owner review pending
 SOC-001–003,SOC-001–003,P10,VAL-005,I08/I14,VAL-SOC-001–007,Directed tests and AccuracyCoin explicit and early implicit abort pass. D31/D32 contention qualification open
-APU-001–006,APU-001–006,P11,VAL-005,I13/I14,VAL-APU-001–009,Directed tests and AccuracyCoin frame modes/IRQ/DMC channel/playback rate pass. DMC reload boundary and D31/D32 remain open
+APU-001–006,APU-001–006,P11,VAL-005,I13/I14,VAL-APU-001–010,Directed tests and AccuracyCoin frame modes/IRQ/length/DMC channel/rate/reload pass. D31/D32 remain open
 PPU-001–009,PPU-001–009,P12,VAL-006,I10/I11/I12,VAL-PPU-001–008,Directed tests and AccuracyCoin vblank and basic sprite checks pass. D33/D34 qualification open
 IO-001,IO-001,P13,VAL-007,I09/I14,VAL-IO-001/VAL-SOC-005,Provisional implementation evidence recorded
 UI-001–008,UI-001–008,P16,VAL-010,I18/I19/I20,VAL-UI-001–004,CLI and portable raster audio and waveform cases pass. Toolkit and workbench pending

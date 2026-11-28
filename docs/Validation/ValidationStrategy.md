@@ -318,6 +318,25 @@ A third build removed the two pattern clears at the sprite slot's first address 
 
 At offset 0 the Advanced Background Evaluation page returned `$01` for **Stale BG Shift Registers** at 205,939,440 edges, including its sprite-X subcase. **BG Serial In** and **ALE + Read** still returned `$0A`. Keep those cases under D34. The final sprite experiment also passed 220 tests with the local commercial validation enabled, including both NROM demonstrations. The optional CPU corpus test was skipped. The combined D33/D35/D36/D37 build passed 228 standard and directed tests with five optional skips. Partially written secondary OAM and other stale-slot conditions remain unqualified.
 
+#### PPUMASK and the background reload strobe
+
+An isolated background experiment varied two mechanisms on top of D33/D35/D36/D37. One delayed the aggregate rendering enable after the settled PPUMASK write. The other let the dot's background reload use the active state from the prior dot as well as its own. The independent **BG Serial In** case ran through the full Advanced Background Evaluation page at offset 0. The isolated menu selection did not produce a verdict within the tested budget. [Pinned fixture and timed mask writes](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L16337-L16410)
+
+| Extra dots before aggregate enable changes | Reload qualified by prior dot | `$0487` at 235,939,440 edges |
+|---:|---|---|
+| 0 | No or yes | `$0A` |
+| 1 | No | `$0A` |
+| 1 | Yes | `$01` |
+| 2 | No or yes | `$01` |
+
+The preflight trace explains why the prior-dot qualification by itself had no effect. On scanline 1 the immediate renderer resumed at dot 136, one dot before the reload. The pattern high plane shifted to `$001F` at dot 136 and reloaded to `$0000` at dot 137 in both zero-delay runs. Both passing timing choices can skip that reload. The fixture distinguishes them from the current model but does not uniquely determine the PPUMASK delay or which consumers share it.
+
+The directed test used a transparent tile and separate colors for the backdrop and pattern value 2. Blanking background-shifter dot 8 and re-enabling on dot 9 produced seven visible high-plane serial pixels at X=17 through 23. Blanking dot 7 left the reload intact. The [rsemu 0.0.9 implementation](https://docs.rs/rsemu/0.0.9/src/rsemu/dev/ppu/engine.rs.html#1664-1673) also qualifies a reload by the previous dot. TriCNES requests its shift-register load from the pattern-high fetch and separates the mask paths leading to the background shifters and sprite evaluation. These software baselines support treating the reload and the PPUMASK consumers as distinct timing questions. [TriCNES background fetch and shift logic, main inspected 2026-11-28](https://raw.githubusercontent.com/100thCoin/TriCNES/refs/heads/main/Emulator.cs)
+
+The aggregate-delay experiments also moved two established boundaries. Both passing settings changed the directed dot-339 sprite countdown and rendering-time `$2007` write cases. A separate experiment delayed the background shifter enable by one dot. With the previous-dot reload qualification, that build returned `$01` for **BG Serial In** at all four offsets at 160,939,440 edges and passed 231 standard and directed cases with five optional skips. At offset 0 it retained `$01` in **Stale Sprite Shift Regs** and `$05` in **Sprites On Scanline 0**. The local-fixture run passed 235 tests, including both NROM demonstrations, with the optional CPU corpus skipped. The directed tests advance the mask write one dot before the desired shifter-clock change and still observe the seven serial pixels.
+
+At offset 0, the background-only trace distinguished the mask and the shifter. The mask became `$1E` at scanline 1 dot 136 while the high plane stayed at `$001F`. The shifter resumed at dot 137 and advanced to `$003F`, preserving the serial bits. The normal reload at dot 145 left `$3F00` in the high plane. At dot 147 the high plane was `$FC03`, and sprite-zero hit became visible at dot 148. D38 proposes this registered timing for the background shifters. D34 retains qualification of the other PPUMASK consumers and the PPUDATA collision.
+
 ### PPUDATA and the background memory port
 
 An isolated AccuracyCoin ALE + Read capture at startup offset 0 triggered on the first `LDA $2007` at $DD85. The CPU address became $2007 at edge 72,198,120. /CS asserted at edge 72,198,129, one transition into scanline 3 dot 223. The trace at the later renderer fetch was as follows.

@@ -43,7 +43,7 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
-    public void SameEdgeInputsApplyInAdmissionOrderAndReplayThroughPacedExecution()
+    public async Task SameEdgeInputsApplyInAdmissionOrderAndReplayThroughPacedExecution()
     {
         using var manual = new NesMachine();
         using var paced = new NesMachine();
@@ -59,7 +59,7 @@ public sealed class NesMachineTests
         paced.SetPacing(10_000);
         paced.Start();
         Assert.ThrowsExactly<InvalidOperationException>(() => paced.StepEdges(1));
-        Assert.IsTrue(SpinWait.SpinUntil(() => paced.GetState().Edge >= 96, TimeSpan.FromSeconds(5)));
+        await PacedExecutionTest.WaitForSettledEdgeAsync(paced, 96);
         paced.Pause();
         MachineState afterPause = paced.GetState();
         paced.Pause();
@@ -76,7 +76,7 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
-    public void ControlSnapshotsReportSharedPacingAndCartridgeStateAtTheAdmittedBoundary()
+    public async Task ControlSnapshotsReportSharedPacingAndCartridgeStateAtTheAdmittedBoundary()
     {
         using var machine = new NesMachine();
         MachineControlSnapshot empty = machine.GetControlSnapshot();
@@ -101,7 +101,7 @@ public sealed class NesMachineTests
         Assert.ThrowsExactly<InvalidOperationException>(() => machine.StepEdges(1));
 
         machine.SetPacing(20_000);
-        Assert.IsTrue(SpinWait.SpinUntil(() => machine.GetControlSnapshot().State.Edge >= 24, TimeSpan.FromSeconds(5)));
+        await PacedExecutionTest.WaitForSettledEdgeAsync(machine, 24);
         machine.Pause();
         MachineControlSnapshot paused = machine.GetControlSnapshot();
         Assert.AreEqual(machine.GetState(), paused.State);

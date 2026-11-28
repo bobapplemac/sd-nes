@@ -276,7 +276,7 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
-    public void TraceTriggerRecordsKnownDriverMaskAndKeepsEachReadersOverrunIndependent()
+    public async Task TraceTriggerRecordsKnownDriverMaskAndKeepsEachReadersOverrunIndependent()
     {
         using var machine = StartMachine([0x4C, 0, 0x80]);
         const string m2 = "Rp2A03G.M2";
@@ -294,7 +294,7 @@ public sealed class ObservationTests
         shortTrace.Dispose();
         machine.SetPacing(2_000);
         machine.Start();
-        Assert.IsTrue(SpinWait.SpinUntil(() => machine.GetState().Edge >= 58, TimeSpan.FromSeconds(5)));
+        await PacedExecutionTest.WaitForSettledEdgeAsync(machine, 58);
         machine.Pause();
         ulong pausedEdge = machine.GetState().Edge;
         Assert.AreEqual(pausedEdge, complete.ReadAvailable().Records.Last().Edge);

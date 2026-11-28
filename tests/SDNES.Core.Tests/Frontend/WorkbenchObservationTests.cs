@@ -7,7 +7,7 @@ namespace SDNES.Core.Tests.Frontend;
 public sealed class WorkbenchObservationTests
 {
     [TestMethod]
-    public void DetachingReadersDuringPacedRenderingLeavesOtherViewsAndHardwareUnchanged()
+    public async Task DetachingReadersDuringPacedRenderingLeavesOtherViewsAndHardwareUnchanged()
     {
         using var observed = new NesMachine();
         using var control = new NesMachine();
@@ -31,7 +31,7 @@ public sealed class WorkbenchObservationTests
         ulong startEdge = observed.GetState().Edge;
         observed.SetPacing(10_000);
         observed.Start();
-        Assert.IsTrue(SpinWait.SpinUntil(() => observed.GetState().Edge >= startEdge + ScanlineEdges, TimeSpan.FromSeconds(5)));
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, startEdge + ScanlineEdges);
         Assert.AreEqual(MachinePowerState.Running, observed.GetState().PowerState);
         closingTrace.Dispose();
         closingVideo.Dispose();
@@ -42,7 +42,7 @@ public sealed class WorkbenchObservationTests
         Assert.IsNotEmpty(finalVideo.Records);
 
         ulong detachedEdge = observed.GetState().Edge;
-        Assert.IsTrue(SpinWait.SpinUntil(() => observed.GetState().Edge >= detachedEdge + ScanlineEdges, TimeSpan.FromSeconds(5)));
+        await PacedExecutionTest.WaitForSettledEdgeAsync(observed, detachedEdge + ScanlineEdges);
         observed.Pause();
         MachineState observedEnd = observed.GetState();
         MachineState controlEnd = control.StepEdges(checked((int)(observedEnd.Edge - startEdge)));

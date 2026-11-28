@@ -27,6 +27,52 @@ public sealed class ReferenceBoardTests
     }
 
     [TestMethod]
+    public void IndexedPageCrossingClearsThePpuWriteToggleOnTheTentativeRead()
+    {
+        byte[] prg = new byte[16_384];
+        byte[] program =
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB, // BIT $2002 / BPL, first vblank
+            0x2C, 0x02, 0x20, 0x10, 0xFB, // BIT $2002 / BPL, after warmup
+            0xA2, 0x03,                   // LDX #$03
+            0xA9, 0x12,                   // LDA #$12
+            0x8D, 0x05, 0x20,             // STA $2005, marks the next scroll write as second
+            0xBD, 0xFF, 0x3F,             // LDA $3FFF,X, tentative $3F02 then corrected $4002
+            0x4C, 0x14, 0x80              // JMP $8014
+        ];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var board = new Motherboard(NromCartridge.Create(
+            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8192]));
+
+        bool sawTentativeStatusRead = false;
+        for (int edge = 0; edge < 1_500_000; edge++)
+        {
+            board.StepClockEdge();
+            if (board.CpuAddress.Value == 0x3F02)
+            {
+                if (board.Cpu.CpuCyclePhase == 0)
+                    Assert.IsTrue(board.Ppu.SecondScrollWrite);
+                if (board.M2.Value)
+                {
+                    Assert.IsTrue(board.CpuRead.Value);
+                    Assert.IsFalse(board.PpuCpuChipSelectN.Value);
+                    Assert.IsFalse(board.Ppu.SecondScrollWrite);
+                    sawTentativeStatusRead = true;
+                }
+            }
+            else if (board.CpuAddress.Value == 0x4002 && board.M2.Value)
+            {
+                Assert.IsTrue(sawTentativeStatusRead);
+                Assert.IsTrue(board.CpuRead.Value);
+                Assert.IsTrue(board.PpuCpuChipSelectN.Value);
+                return;
+            }
+        }
+        Assert.Fail("The indexed read did not reach its corrected external address.");
+    }
+
+    [TestMethod]
     public void ProgramBootsThroughThePhysicalResetVectorAndProducesColorSoundAndNmi()
     {
         var board = new Motherboard(CreateProgramCartridge());

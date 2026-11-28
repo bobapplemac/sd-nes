@@ -26,32 +26,41 @@ public sealed class SingleStepCpuVectors
         Assert.IsNotEmpty(vectorFiles, "The configured directory has no instruction vectors.");
 
         int failures = 0;
+        int scenarios = 0;
         var examples = new List<string>();
         foreach (string file in vectorFiles)
         {
+            byte opcode = byte.Parse(Path.GetFileNameWithoutExtension(file), NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture);
             using FileStream source = File.OpenRead(file);
             string sha256 = Convert.ToHexString(SHA256.HashData(source));
             source.Position = 0;
             using JsonDocument vectors = JsonDocument.Parse(source);
+            int fileScenarios = vectors.RootElement.GetArrayLength();
+            Assert.AreEqual(10_000, fileScenarios, $"Unexpected case count in {Path.GetFileName(file)}.");
             int fileFailures = 0;
+            string? firstFailure = null;
             foreach (JsonElement scenario in vectors.RootElement.EnumerateArray())
             {
-                string? difference = CompareScenario(scenario);
+                string? difference = CompareScenario(scenario, opcode);
                 if (difference is not null)
                 {
                     fileFailures++;
-                    if (examples.Count < 12)
-                        examples.Add($"{Path.GetFileName(file)} {scenario.GetProperty("name").GetString()} {difference}");
+                    firstFailure ??= $"{Path.GetFileName(file)} {scenario.GetProperty("name").GetString()} {difference}";
                 }
             }
+            scenarios += fileScenarios;
             failures += fileFailures;
+            if (firstFailure is not null)
+                examples.Add(firstFailure);
             TestContext.WriteLine($"{Path.GetFileName(file)} SHA-256 {sha256} " +
-                $"{vectors.RootElement.GetArrayLength() - fileFailures}/{vectors.RootElement.GetArrayLength()} passed");
+                $"{fileScenarios - fileFailures}/{fileScenarios} passed");
         }
+        TestContext.WriteLine($"{scenarios - failures}/{scenarios} scenarios passed across {vectorFiles.Length} opcode files.");
         Assert.AreEqual(0, failures, string.Join(Environment.NewLine, examples));
     }
 
-    private static string? CompareScenario(JsonElement scenario)
+    private static string? CompareScenario(JsonElement scenario, byte expectedOpcode)
     {
         JsonElement initial = scenario.GetProperty("initial");
         ushort initialPc = initial.GetProperty("pc").GetUInt16();
@@ -60,6 +69,8 @@ public sealed class SingleStepCpuVectors
             ram.Add(cell[0].GetUInt16(), cell[1].GetByte());
 
         byte opcode = ram[initialPc];
+        if (opcode != expectedOpcode)
+            return $"initial opcode ${opcode:X2} differs from file opcode ${expectedOpcode:X2}";
         bool jams = opcode is 0x02 or 0x12 or 0x22 or 0x32 or 0x42 or 0x52 or 0x62 or 0x72 or 0x92 or 0xB2 or 0xD2 or 0xF2;
 
         CpuCore cpu = CreateCpu(initial);

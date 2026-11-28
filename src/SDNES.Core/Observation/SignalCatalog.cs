@@ -51,6 +51,13 @@ internal static class SignalCatalog
         Counter("Rp2A03G.SP", 8, board => board.Cpu.Core.StackPointer),
         Counter("Rp2A03G.P", 8, board => board.Cpu.Core.ProcessorStatus),
         Counter("Rp2A03G.InstructionRegister", 8, board => board.Cpu.Core.InstructionRegister),
+        Counter("Rp2A03G.NmiEdgePending", 1, board => board.Cpu.Core.NmiEdgePending ? 1U : 0U),
+        Counter("Rp2A03G.IrqLevelSampled", 1, board => board.Cpu.Core.IrqLevelSampled ? 1U : 0U),
+        Counter("Rp2A03G.NmiAccepted", 1, board => board.Cpu.Core.NmiAccepted ? 1U : 0U),
+        Counter("Rp2A03G.IrqAccepted", 1, board => board.Cpu.Core.IrqAccepted ? 1U : 0U),
+        new(new SignalDescription("Rp2A03G.SelectedInterruptVector", 16, SignalKind.RegisterOrCounter, false),
+            board => board.Cpu.Core.SelectedInterruptVector is ushort vector
+                ? new SignalReading(vector, 0, 0xFFFF, 0) : default),
         Bus("Rp2C02G.AddressData", board => board.PpuAddressData),
         Address("Rp2C02G.A8ToA13", 6, board => board.PpuUpperAddress, firstBit: 8, direction: SignalDirection.Output),
         Address("Rp2C02G.MemoryAddress", 14, board => board.PpuMemoryAddress),

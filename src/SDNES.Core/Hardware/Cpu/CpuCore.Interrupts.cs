@@ -22,6 +22,13 @@ internal sealed partial class CpuCore
     private ushort interruptVectorAddress;
     private byte resetStackReadsRemaining;
 
+    public bool NmiEdgePending => nmiEdgePending;
+    public bool IrqLevelSampled => irqLevelSampled;
+    public bool NmiAccepted => acceptedInterrupt == InterruptSource.Nmi;
+    public bool IrqAccepted => acceptedInterrupt == InterruptSource.Irq;
+    public ushort? SelectedInterruptVector => busCycle is BusCycle.PushInterruptStatus
+        or BusCycle.ReadInterruptVectorLow or BusCycle.ReadInterruptVectorHigh ? interruptVectorAddress : null;
+
     public void SampleInterruptLines(bool nmiN, bool irqN)
     {
         nmiEdgePending |= previousNmiN && !nmiN;

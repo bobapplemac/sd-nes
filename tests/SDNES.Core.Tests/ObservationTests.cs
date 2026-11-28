@@ -403,6 +403,52 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    [DataRow(true, 0xFFFA, 0x8100)]
+    [DataRow(false, 0xFFFE, 0x8004)]
+    public void CpuInterruptObservationDistinguishesTheRequestPollAndVectorReads(bool nmi, int expectedVector,
+        int expectedHandler)
+    {
+        // The IRQ fixture executes CLI, loops, and keeps I set on arrival at its handler.
+        using var machine = nmi ? new NesMachine()
+            : StartMachine([0x58, 0x4C, 1, 0x80, 0x4C, 4, 0x80], irqVector: (ushort)expectedHandler);
+        if (nmi)
+        {
+            machine.InsertCartridge(ReferenceBoardTests.CreateProgramCartridge());
+            machine.PowerOn();
+        }
+
+        const string vector = "Rp2A03G.SelectedInterruptVector";
+        const string cpuAddress = "Board.CpuAddress";
+        const string pc = "Rp2A03G.PC";
+        string sampled = nmi ? "Rp2A03G.NmiEdgePending" : "Rp2A03G.IrqLevelSampled";
+        string accepted = nmi ? "Rp2A03G.NmiAccepted" : "Rp2A03G.IrqAccepted";
+        string source = nmi ? "Rp2A03G.NmiN" : "Apu.FrameIrqRequested";
+        // The NMI fixture enables NMI after reading and clearing the second vblank flag.
+        // Its first request therefore comes at the third vblank.
+        machine.StepEdges(nmi ? 2_080_000 : 710_000);
+        using var trace = machine.CreateTraceCapture([source, sampled, accepted, vector, cpuAddress, pc], 4_096);
+        machine.StepEdges(25_000);
+
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord requested = batch.Records.First(record => record.SignalId == source && record.Reading.Value == (nmi ? 0U : 1U));
+        TraceRecord captured = batch.Records.First(record => record.SignalId == sampled && record.Reading.Value == 1);
+        TraceRecord polled = batch.Records.First(record => record.SignalId == accepted && record.Reading.Value == 1);
+        Assert.AreEqual(default(SignalReading), batch.Records.First(record => record.SignalId == vector).Reading);
+        TraceRecord selected = batch.Records.Single(record => record.SignalId == vector && record.Reading.KnownMask != 0);
+        Assert.AreEqual(new SignalReading((uint)expectedVector, 0, 0xFFFF, 0), selected.Reading);
+        Assert.IsTrue(requested.Edge <= captured.Edge && captured.Edge <= polled.Edge && polled.Edge < selected.Edge);
+        Assert.IsTrue(batch.Records.Any(record => record.SignalId == accepted && record.Edge > polled.Edge
+            && record.Edge < selected.Edge && record.Reading.Value == 0));
+
+        TraceRecord lowRead = batch.Records.First(record => record.SignalId == cpuAddress && record.Reading.Value == (uint)expectedVector);
+        TraceRecord highRead = batch.Records.First(record => record.SignalId == cpuAddress && record.Reading.Value == (uint)(expectedVector + 1));
+        TraceRecord handler = batch.Records.First(record => record.SignalId == pc && record.Reading.Value == (uint)expectedHandler);
+        Assert.IsTrue(selected.Edge < lowRead.Edge && lowRead.Edge < highRead.Edge && highRead.Edge < handler.Edge);
+        Assert.IsTrue(batch.Records.Any(record => record.SignalId == vector && record.Edge == handler.Edge && record.Reading == default));
+    }
+
+    [TestMethod]
     public void OamTraceSeparatesHeldCoreAddressFromExternalReadAndWritePins()
     {
         using var machine = StartMachine([0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80]);
@@ -805,11 +851,13 @@ public sealed class ObservationTests
     }
 
     private static NesMachine StartMachine(byte[] program, NametableMirroring mirroring = NametableMirroring.Horizontal,
-        byte[]? chrRom = null)
+        byte[]? chrRom = null, ushort irqVector = 0)
     {
         byte[] prg = new byte[16_384];
         program.CopyTo(prg, 0);
         prg[0x3FFD] = 0x80;
+        prg[0x3FFE] = unchecked((byte)irqVector);
+        prg[0x3FFF] = (byte)(irqVector >> 8);
         var machine = new NesMachine();
         machine.InsertCartridge(NromCartridge.Create(
             NromVariant.Nrom128, mirroring, prg, chrRom ?? new byte[8_192]));

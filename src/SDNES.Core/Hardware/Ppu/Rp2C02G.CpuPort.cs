@@ -82,7 +82,7 @@ internal sealed partial class Rp2C02G
                 secondScrollWrite = false;
                 return LatchReadBits(status, 0xE0);
             case 4:
-                return LatchReadBits(primaryOam[OamAddress], byte.MaxValue);
+                return LatchReadBits(SampleOamData(), byte.MaxValue);
             case 7:
                 return SampleVramDataRegister();
             default:

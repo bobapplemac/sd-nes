@@ -76,7 +76,9 @@ internal sealed partial class Rp2C02G
             };
         }
 
-        if (Dot is 337 or 339 || (Dot is >= 257 and <= 320 && (Dot & 7) is 1 or 3))
+        if (Dot is >= 257 and <= 320)
+            return PrepareSpriteFetch();
+        if (Dot is 337 or 339)
             return new MemoryAccess(NametableFetchAddress(), true, 0, MemoryReadTarget.Dummy);
 
         return null;
@@ -117,6 +119,12 @@ internal sealed partial class Rp2C02G
             case MemoryReadTarget.PatternHigh:
                 fetchedPatternHigh = readData;
                 break;
+            case MemoryReadTarget.SpriteLow:
+                spriteOutputUnits[spriteFetchSlot].PatternLow = readData;
+                break;
+            case MemoryReadTarget.SpriteHigh:
+                spriteOutputUnits[spriteFetchSlot].PatternHigh = readData;
+                break;
         }
     }
 
@@ -126,9 +134,11 @@ internal sealed partial class Rp2C02G
             return;
 
         byte x = (byte)(Dot - 1);
+        byte backgroundPaletteIndex = SelectBackgroundPaletteIndex(x);
+        byte selectedPaletteIndex = ComposeSpriteAndBackground(x, backgroundPaletteIndex);
         ushort paletteAddress = !RenderingEnabled && (v & PpuAddressMask) >= 0x3F00
             ? (ushort)(v & PpuAddressMask)
-            : (ushort)(0x3F00 | SelectBackgroundPaletteIndex(x));
+            : (ushort)(0x3F00 | selectedPaletteIndex);
         PixelAtThisEdge = new DigitalPixel(x, (byte)Scanline, ReadPaletteColor(paletteAddress), (byte)(Mask >> 5));
     }
 

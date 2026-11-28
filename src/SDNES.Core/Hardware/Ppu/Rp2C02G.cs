@@ -75,8 +75,8 @@ internal sealed partial class Rp2C02G
         cpuDataDriver = cpuData.ConnectDriver();
         addressDataDriver = addressDataBus.ConnectDriver();
         previousMasterClockLevel = masterClock.Value;
-        PixelAtThisEdge = null;
         previousResetN = resetN.Value;
+        ResetSpritePipeline();
     }
 
     public void ClockPpuOnMasterEdge()
@@ -85,6 +85,7 @@ internal sealed partial class Rp2C02G
             return;
 
         previousMasterClockLevel = masterClock.Value;
+        PixelAtThisEdge = null;
         DotBoundary = false;
         firstDotBoundary = false;
         if (!resetN.Value)
@@ -114,6 +115,12 @@ internal sealed partial class Rp2C02G
         dotAdvancePending = false;
         if (!firstDotBoundary)
             AdvanceRasterPosition();
+        // Sprite-zero comparison arrives at the status latch on the following dot.
+        if (spriteZeroHitPending)
+        {
+            SpriteZeroHit = true;
+            spriteZeroHitPending = false;
+        }
         if (Scanline == VblankStartLine && Dot == 1)
         {
             if (!suppressNextVblankSet)
@@ -131,7 +138,9 @@ internal sealed partial class Rp2C02G
         RenderingEnabled = (Mask & 0x18) != 0;
         AdvanceAddressRegisters();
         ClockBackgroundShifters();
+        ClockSpriteEvaluationAndFetch();
         SelectVisiblePixel();
+        ClockSpriteOutputUnits();
         AdvanceMemoryPort();
     }
 
@@ -159,6 +168,7 @@ internal sealed partial class Rp2C02G
         suppressNextVblankSet = false;
         ResetPortRegisters();
         ResetBackgroundPipeline();
+        ResetSpritePipeline();
         return true;
     }
 

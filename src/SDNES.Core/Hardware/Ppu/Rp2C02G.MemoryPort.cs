@@ -16,6 +16,8 @@ internal sealed partial class Rp2C02G
         Attribute,
         PatternLow,
         PatternHigh,
+        SpriteLow,
+        SpriteHigh,
         Dummy
     }
 

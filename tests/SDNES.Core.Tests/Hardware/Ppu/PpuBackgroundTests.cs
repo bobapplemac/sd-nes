@@ -67,6 +67,29 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    [DataRow(7, 0x0000)]
+    [DataRow(8, 0x007F)]
+    public void BlankTheReloadDotToKeepTheHighPlaneSerialBits(int disableAfterDot, int expectedHighPlaneAtReloadDot)
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(disableAfterDot - 1);
+
+        // Blank one dot. Only the second case covers the model's dot-9 reload.
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(1);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(9 - fixture.Ppu.Dot);
+        Assert.AreEqual(9, fixture.Ppu.Dot);
+        Assert.AreEqual((ushort)0, fixture.Ppu.BackgroundPatternLow);
+        Assert.AreEqual((ushort)expectedHighPlaneAtReloadDot, fixture.Ppu.BackgroundPatternHigh);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((ushort)((expectedHighPlaneAtReloadDot << 1) | 1), fixture.Ppu.BackgroundPatternHigh);
+    }
+
+    [TestMethod]
     public void RenderingPpuDataReadCurrentlyLeavesTheNextPatternAddressIntact()
     {
         byte[] chr = new byte[8192];

@@ -50,3 +50,15 @@ dotnet test SD-NES.slnx
 The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requires no cartridge image files. Optional local runs are skipped when their fixture variables are absent. See the [validation run instructions and results](docs/Validation/ValidationStrategy.md#optional-fixture-run-results).
 
 Run a headless script with `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. See the [CLI command reference](docs/Frontends/FrontendPlan.md#headless-cli).
+
+## Local CLI publish
+
+Create a framework-dependent CLI build and include the project's MIT license. The destination machine needs the .NET 10 runtime.
+
+```powershell
+dotnet publish src/SDNES.Cli/SDNES.Cli.csproj -c Release --self-contained false -p:UseAppHost=false -o artifacts/cli
+Copy-Item LICENSE artifacts/cli/
+dotnet artifacts/cli/SDNES.Cli.dll --help
+```
+
+Run a script by passing its path in place of `--help`. Keep local cartridge images outside the publish directory. [Publish verification and release status](docs/Validation/ValidationStrategy.md#release-rules)

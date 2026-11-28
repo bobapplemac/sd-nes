@@ -68,6 +68,8 @@ G0 approves sufficiently complete specifications and concrete validation plans. 
 
 The owner may approve an experimental or incomplete release. Document affected requirements, known mismatches, unverified behavior, and the resulting limits of the release claim. Preserve tests as the basis for later derivatives. A failed comparison triggers investigation of both reference and implementation.
 
+The [local CLI publish](../../README.md#local-cli-publish) was verified on Windows using SDK 10.0.401. The output contained the CLI and portable core assemblies, their symbols, CLI runtime metadata and the MIT license. The dependency manifest listed only the two SD-NES assemblies and the runtime metadata selected `Microsoft.NETCore.App` 10.0. A smoke test ran from outside the checkout with an independently located synthetic NROM-128 script. Both runs stored `$42` at physical WRAM $0002 by edge 600 and exported 73 matching trace records with zero drops after excluding each session identifier. The publish tree contained no ROM, test, or fixture files. This verifies the headless path on the tested host. Graphical packaging, distribution approval, and full conformance remain open.
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.

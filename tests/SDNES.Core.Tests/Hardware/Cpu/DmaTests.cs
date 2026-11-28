@@ -119,6 +119,40 @@ public sealed class DmaTests
     }
 
     [TestMethod]
+    [DataRow(252, true)]
+    [DataRow(253, false)]
+    public void DmcAtTheOamTailChangesTheFirstResumedCpuParity(int startOffset, bool dmcBeforeFinalOamPut)
+    {
+        Motherboard board = CreateBoard([0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA]);
+        FindAtDataPhase(board, (ushort)(0x8200 + startOffset), read: true);
+        board.Cpu.Apu.Dmc.LatchReaderEnable(true, writeOnGet: true);
+
+        bool dmcGetSeen = false;
+        int oamPuts = 0;
+        int remainingOamPuts = 256 - startOffset;
+        for (int cycle = 0; cycle < 20 && (!dmcGetSeen || oamPuts < remainingOamPuts); cycle++)
+        {
+            if (board.CpuAddress.Value == 0xC000)
+            {
+                Assert.IsFalse(dmcGetSeen);
+                Assert.AreEqual(dmcBeforeFinalOamPut, oamPuts < remainingOamPuts);
+                dmcGetSeen = true;
+            }
+            if (board.CpuAddress.Value == 0x2004 && !board.CpuRead.Value)
+                oamPuts++;
+            CloseCycle(board);
+        }
+
+        Assert.IsTrue(dmcGetSeen);
+        Assert.AreEqual(remainingOamPuts, oamPuts);
+        Assert.AreEqual(0x8005, board.CpuAddress.Value);
+        Assert.AreEqual(dmcBeforeFinalOamPut, board.Cpu.DmaGetCycle);
+        Assert.AreEqual(ExpectedOamByte(255), board.Ppu.ReadPhysicalOam(255));
+        CloseCycle(board);
+        Assert.AreEqual(0x8006, board.CpuAddress.Value);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void ResetDiscardsBufferedOamByteUnlessThePutAlreadyCloses(bool resetAtClosingPut)
@@ -138,9 +172,11 @@ public sealed class DmaTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void AbortedReloadOnlyHoldsAReadOnItsSingleHaltOpportunity(bool attemptFallsOnWrite)
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void AbortedReloadOnlyHoldsAReadOnItsSingleHaltOpportunity(bool attemptFallsOnWrite, bool explicitStop)
     {
         byte opcode = attemptFallsOnWrite ? (byte)0x8D : (byte)0xAD; // STA/LDA $0010
         Motherboard board = CreateBoard([opcode, 0x10, 0x00, 0xEA]);
@@ -151,11 +187,19 @@ public sealed class DmaTests
 
         var dmc = board.Cpu.Apu.Dmc;
         dmc.LatchRateControl(0x0F);
+        if (explicitStop)
+            dmc.LatchSampleLength(1);
         dmc.LatchReaderEnable(true, writeOnGet: true);
-        for (int elapsed = 0; elapsed < 428 + 7 * 54 - 3; elapsed++)
+        if (explicitStop)
+            dmc.LatchFetchedByte(0xFF);
+        int boundariesToEmptyBuffer = explicitStop ? 2 : 3;
+        for (int elapsed = 0; elapsed < 428 + 7 * 54 - boundariesToEmptyBuffer; elapsed++)
             dmc.ClockCpuBoundary();
+        if (explicitStop)
+            dmc.LatchReaderEnable(false, writeOnGet: true);
         CloseCycle(board);
-        dmc.LatchFetchedByte(0xFF);
+        if (!explicitStop)
+            dmc.LatchFetchedByte(0xFF);
         CloseCycle(board);
         CloseCycle(board);
         Assert.AreEqual(0x0010, board.CpuAddress.Value);
@@ -166,6 +210,41 @@ public sealed class DmaTests
         CloseCycle(board);
         Assert.AreEqual(attemptFallsOnWrite ? 0x8004 : 0x8003, board.CpuAddress.Value);
         Assert.IsTrue(dmc.BufferEmpty);
+    }
+
+    [TestMethod]
+    public void StopAfterASuccessfulHaltLeavesThePhysicalGetAndDiscardsTheByte()
+    {
+        Motherboard board = CreateBoard([0xAD, 0x10, 0x00, 0xEA]); // LDA $0010
+        CloseCycle(board);
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x8000);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+
+        var dmc = board.Cpu.Apu.Dmc;
+        dmc.LatchRateControl(0x0F);
+        dmc.LatchSampleLength(1);
+        dmc.LatchReaderEnable(true, writeOnGet: true);
+        dmc.LatchFetchedByte(0xFF);
+        for (int elapsed = 0; elapsed < 428 + 7 * 54 - 2; elapsed++)
+            dmc.ClockCpuBoundary();
+        CloseCycle(board);
+        CloseCycle(board);
+        // Seed the delayed stop one GET before the qualified halt.
+        dmc.LatchReaderEnable(false, writeOnGet: true);
+        CloseCycle(board);
+        Assert.AreEqual(0x0010, board.CpuAddress.Value);
+        CloseCycle(board);
+        CloseCycle(board);
+        Assert.AreEqual(0, dmc.BytesRemaining);
+        Assert.AreEqual(0x0010, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0xC001, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.IsTrue(dmc.BufferEmpty);
+        Assert.AreEqual(0x0010, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0x8003, board.CpuAddress.Value);
     }
 
     [TestMethod]

@@ -160,7 +160,16 @@ internal sealed partial class Rp2A03G(
     private byte SampleExternalData()
     {
         if (dataBus.KnownMask != byte.MaxValue)
-            throw new UndefinedCpuReadException(address.Value, dataBus.KnownMask);
+        {
+            string access = busOwner switch
+            {
+                CpuBusOwner.HeldCoreRead => "CPU held read",
+                CpuBusOwner.OamRead => "OAM DMA read",
+                CpuBusOwner.DmcRead => "DMC DMA read",
+                _ => "CPU read"
+            };
+            throw new UndefinedCpuReadException(address.Value, dataBus.KnownMask, access);
+        }
 
         return dataBus.Value;
     }

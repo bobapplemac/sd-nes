@@ -43,10 +43,14 @@ internal sealed partial class Rp2A03G
     {
         if (Apu.Dmc.StopReaderAtBoundary)
         {
-            dmcHaltPending = DmcHaltRequest.None;
+            // The output unit can empty its buffer on GET, one boundary before
+            // a stop and the pending reload both reach the following PUT.
+            bool abortsScheduledReload = !DmaGetCycle && dmcHaltPending == DmcHaltRequest.Reload
+                && !dmcHaltDelayedByWrite;
+            dmcHaltPending = abortsScheduledReload ? DmcHaltRequest.AbortedReload : DmcHaltRequest.None;
             dmcHaltDelayedByWrite = false;
-            dmcDummyReadPending = false;
-            dmcSampleGetPending = false;
+            // A DMA that already halted before this stop still uses its physical
+            // bus cycle. The stopped reader discards the returned byte.
         }
         if (Apu.Dmc.HaltRequest != DmcHaltRequest.None)
         {

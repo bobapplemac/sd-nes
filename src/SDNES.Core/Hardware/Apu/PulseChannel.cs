@@ -16,8 +16,13 @@ internal sealed class PulseChannel(bool pulseOne)
     public LengthCounter Length { get; } = new();
     public ushort TimerPeriod { get; private set; }
     public ushort TimerDivider { get; private set; }
+    public byte DutySelection => duty;
     public byte DutyIndex { get; private set; }
     public bool DutyHigh => (DutyPattern[duty] & (1 << DutyIndex)) != 0;
+    public bool SweepEnabled => sweepEnabled;
+    public byte SweepDividerReload => sweepDividerReload;
+    public bool SweepNegate => sweepNegate;
+    public byte SweepShift => sweepShift;
     public byte SweepDivider => sweepDivider;
     public bool SweepReloadPending => sweepReloadPending;
     public VolumeEnvelope Envelope => envelope;

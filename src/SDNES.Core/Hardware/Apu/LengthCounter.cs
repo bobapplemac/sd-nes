@@ -14,6 +14,7 @@ internal sealed class LengthCounter
     private byte? pendingReload;
     private bool decrementedThisBoundary;
 
+    public bool Enabled => enabled;
     public bool Halted { get; private set; }
     public byte Value { get; private set; }
 

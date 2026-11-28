@@ -19,6 +19,8 @@ internal sealed class AudioProcessingUnit
     public DeltaModulationChannel Dmc { get; } = new();
     public int FrameSequenceAge { get; private set; }
     public bool FiveStepMode => fiveStepMode;
+    public bool ProgrammedFiveStepMode => (lastFrameControl & 0x80) != 0;
+    public int FrameRestartCyclesRemaining => frameRestartCyclesRemaining;
     public bool FrameIrqInhibited => (lastFrameControl & 0x40) != 0;
     public AudioLevels ChannelLevels => new(Pulse1.DigitalLevel, Pulse2.DigitalLevel, Triangle.DigitalLevel, Noise.DigitalLevel, Dmc.DigitalLevel);
 
@@ -167,7 +169,7 @@ internal sealed class AudioProcessingUnit
     private void RestartFrameSequence()
     {
         FrameSequenceAge = 0;
-        fiveStepMode = (lastFrameControl & 0x80) != 0;
+        fiveStepMode = ProgrammedFiveStepMode;
         if (fiveStepMode)
             ClockFrameUnits(halfFrame: true);
     }

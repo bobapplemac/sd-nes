@@ -9,6 +9,8 @@ internal sealed class VolumeEnvelope
     private bool restartPending;
 
     public byte Level => useConstantVolume ? periodOrConstantVolume : decayLevel;
+    public byte PeriodOrConstantVolume => periodOrConstantVolume;
+    public bool ConstantVolumeSelected => useConstantVolume;
     public bool RestartPending => restartPending;
     public byte Divider => divider;
     public byte DecayLevel => decayLevel;

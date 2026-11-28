@@ -625,6 +625,64 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void ApuProgrammedControlsExplainTheLiveChannelCounters()
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x0D, 0x8D, 0x15, 0x40,        // Enable pulse 1, triangle and noise length reloads.
+            0xA9, 0xBB, 0x8D, 0x00, 0x40,        // Pulse 1 duty 2, halt, constant volume 11.
+            0xA9, 0xB9, 0x8D, 0x01, 0x40,        // Enable sweep with reload 3, negate and shift 1.
+            0xA9, 0x43, 0x8D, 0x04, 0x40,        // Pulse 2 duty 1, envelope period 3.
+            0xA9, 0x22, 0x8D, 0x05, 0x40,        // Disabled sweep with reload 2 and shift 2.
+            0xA9, 0x82, 0x8D, 0x08, 0x40,        // Hold the triangle's linear reload flag.
+            0xA9, 0x2A, 0x8D, 0x0C, 0x40,        // Loop noise envelope with period 10.
+            0xA9, 0x18, 0x8D, 0x0F, 0x40,        // Noise length 2 and envelope restart.
+            0xA9, 0xCF, 0x8D, 0x10, 0x40,        // DMC IRQ enable, loop and rate index 15.
+            0x4C, 0x2D, 0x80
+        ]);
+        machine.StepEdges(3_000);
+        IReadOnlyDictionary<string, SignalReading> controls = machine.GetSnapshot().Signals;
+        ExpectPulse("Pulse1", duty: 2, lengthEnabled: 1, lengthHalted: 1, constantVolume: 1,
+            envelopeValue: 11, sweepEnabled: 1, sweepReload: 3, sweepNegate: 1, sweepShift: 1);
+        ExpectPulse("Pulse2", duty: 1, lengthEnabled: 0, lengthHalted: 0, constantVolume: 0,
+            envelopeValue: 3, sweepEnabled: 0, sweepReload: 2, sweepNegate: 0, sweepShift: 2);
+        Expect("Triangle.LengthEnabled", 1, 1);
+        Expect("Triangle.LengthHalted", 1, 1);
+        Expect("Noise.LengthEnabled", 1, 1);
+        Expect("Noise.LengthHalted", 1, 1);
+        Expect("Noise.EnvelopePeriodOrConstantVolume", 10, 0xF);
+        Expect("Noise.EnvelopeConstantVolumeSelected", 0, 1);
+        Expect("Noise.EnvelopeRestartPending", 1, 1);
+        Expect("Dmc.RateIndex", 15, 0xF);
+        Expect("Dmc.InterruptEnabled", 1, 1);
+        Expect("Dmc.LoopSample", 1, 1);
+
+        machine.StepEdges(180_000);
+        controls = machine.GetSnapshot().Signals;
+        Expect("Noise.EnvelopeRestartPending", 0, 1);
+        Expect("Noise.EnvelopeDivider", 10, 0xF);
+        Expect("Noise.EnvelopeDecayLevel", 15, 0xF);
+        Expect("Noise.EnvelopeLevel", 15, 0xF);
+
+        void Expect(string name, uint value, uint knownMask) =>
+            Assert.AreEqual(new SignalReading(value, 0, knownMask, 0), controls[$"Apu.{name}"], name);
+
+        void ExpectPulse(string pulse, uint duty, uint lengthEnabled, uint lengthHalted, uint constantVolume,
+            uint envelopeValue, uint sweepEnabled, uint sweepReload, uint sweepNegate, uint sweepShift)
+        {
+            Expect($"{pulse}.DutySelection", duty, 3);
+            Expect($"{pulse}.LengthEnabled", lengthEnabled, 1);
+            Expect($"{pulse}.LengthHalted", lengthHalted, 1);
+            Expect($"{pulse}.EnvelopeConstantVolumeSelected", constantVolume, 1);
+            Expect($"{pulse}.EnvelopePeriodOrConstantVolume", envelopeValue, 0xF);
+            Expect($"{pulse}.SweepEnabled", sweepEnabled, 1);
+            Expect($"{pulse}.SweepDividerReload", sweepReload, 7);
+            Expect($"{pulse}.SweepNegate", sweepNegate, 1);
+            Expect($"{pulse}.SweepShift", sweepShift, 7);
+        }
+    }
+
+    [TestMethod]
     public void TriangleObservationFollowsQuarterFrameReloadToTheFirstDacStep()
     {
         using var machine = StartMachine(
@@ -716,7 +774,9 @@ public sealed class ObservationTests
         const string request = "Apu.FrameIrqRequested";
         const string inhibit = "Apu.FrameIrqInhibited";
         const string mode = "Apu.FrameFiveStepMode";
-        using var trace = machine.CreateTraceCapture([status, request, inhibit, mode], 16);
+        const string programmedMode = "Apu.FrameProgrammedFiveStepMode";
+        const string restartDelay = "Apu.FrameRestartCyclesRemaining";
+        using var trace = machine.CreateTraceCapture([status, request, inhibit, mode, programmedMode, restartDelay], 32);
         machine.StepEdges(730_000);
         var batch = trace.ReadAvailable();
 
@@ -729,6 +789,18 @@ public sealed class ObservationTests
         CollectionAssert.AreEqual(expectedMode, batch.Records
             .Where(record => record.SignalId == mode).Select(record => record.Reading.Value).ToArray());
         Assert.AreEqual(1U, batch.Records.Last(record => record.SignalId == inhibit).Reading.Value);
+        TraceRecord inhibitWrite = batch.Records.Single(record => record.SignalId == inhibit && record.Reading.Value == 1);
+        TraceRecord delayStart = batch.Records.First(record => record.SignalId == restartDelay && record.Reading.Value != 0);
+        TraceRecord delayEnd = batch.Records.Last(record => record.SignalId == restartDelay);
+        Assert.AreEqual(inhibitWrite.Edge, delayStart.Edge);
+        Assert.IsTrue(delayStart.Reading.Value is 3 or 4);
+        Assert.AreEqual(0U, delayEnd.Reading.Value);
+        Assert.AreEqual(24UL * delayStart.Reading.Value, delayEnd.Edge - delayStart.Edge);
+        if (fiveStep)
+        {
+            Assert.AreEqual(delayStart.Edge, batch.Records.Single(record => record.SignalId == programmedMode && record.Reading.Value == 1).Edge);
+            Assert.AreEqual(delayEnd.Edge, batch.Records.Single(record => record.SignalId == mode && record.Reading.Value == 1).Edge);
+        }
     }
 
     [TestMethod]

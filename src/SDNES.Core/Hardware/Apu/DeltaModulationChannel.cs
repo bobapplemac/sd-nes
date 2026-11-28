@@ -28,6 +28,9 @@ internal sealed class DeltaModulationChannel
     public byte OutputShiftRegister => outputShiftRegister;
     public bool OutputSilent => outputSilent;
     public int BitsRemaining { get; private set; } = 8;
+    public byte RateIndex => rateIndex;
+    public bool LoopSample => loopSample;
+    public bool InterruptEnabled => interruptEnabled;
     public ushort ReloadPeriodCpuCycles => CpuCyclePeriods[rateIndex];
     public int TimerCyclesRemaining => timerDivider;
     public bool InterruptRequested { get; private set; }

@@ -46,7 +46,7 @@ internal sealed partial class Rp2C02G
         {
             // The board has changed /CS but has not resolved the next data contribution.
             if (cpuData.KnownMask != byte.MaxValue)
-                throw new InvalidOperationException($"PPU register write has undefined data (known mask ${cpuData.KnownMask:X2}).");
+                throw new UndefinedHardwareSampleException("PPU CPU-port write", 0x2000 | selectedRegister, cpuData.KnownMask);
             LatchCpuRegisterWrite(selectedRegister, cpuData.Value);
         }
 

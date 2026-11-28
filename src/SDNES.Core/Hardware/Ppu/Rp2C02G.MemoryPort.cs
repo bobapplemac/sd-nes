@@ -50,8 +50,7 @@ internal sealed partial class Rp2C02G
             return;
 
         if (addressDataBus.KnownMask != byte.MaxValue)
-            throw new InvalidOperationException(
-                $"PPU read at ${currentMemoryAccess.Address:X4} has undefined data (known mask ${addressDataBus.KnownMask:X2}).");
+            throw new UndefinedHardwareSampleException("PPU memory read", currentMemoryAccess.Address, addressDataBus.KnownMask);
 
         byte readData = addressDataBus.Value;
         LatchPpuMemoryRead(currentMemoryAccess.Target, readData);

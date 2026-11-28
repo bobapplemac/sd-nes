@@ -1,0 +1,287 @@
+using System.Diagnostics;
+using SDNES.Cartridges;
+using SDNES.Hardware;
+
+namespace SDNES;
+
+public sealed partial class NesMachine : IDisposable
+{
+    private readonly object executionLock = new();
+    private readonly int ppuStartupOffset;
+    private readonly PriorityQueue<ScheduledInput, (ulong TargetEdge, ulong AdmissionOrder)> pendingInputs = new();
+    private readonly List<ScheduledInput> inputSchedule = [];
+    private NromCartridge? insertedCartridge;
+    private Motherboard? motherboard;
+    private MachineState latestState = new(Guid.Empty, 0, MachinePowerState.Off, false, false, 0, 0, 0, null);
+    private long requestedAdmission;
+    private long nextAdmission = 1;
+    private long runnerGeneration;
+    private double? masterEdgesPerSecond;
+    private long pacingStartTimestamp;
+    private ulong pacingStartEdge;
+    private bool disposed;
+
+    public NesMachine(int ppuStartupOffset = 0)
+    {
+        if (ppuStartupOffset is not (0 or 2 or 4 or 6))
+            throw new ArgumentOutOfRangeException(nameof(ppuStartupOffset));
+        this.ppuStartupOffset = ppuStartupOffset;
+    }
+
+    public void InsertCartridge(NromCartridge cartridge) => AdmitControl(() =>
+    {
+        ArgumentNullException.ThrowIfNull(cartridge);
+        RequirePowerState(MachinePowerState.Off);
+        insertedCartridge = cartridge;
+    });
+
+    public void EjectCartridge() => AdmitControl(() =>
+    {
+        RequirePowerState(MachinePowerState.Off);
+        insertedCartridge = null;
+    });
+
+    public void PowerOn() => AdmitControl(() =>
+    {
+        RequirePowerState(MachinePowerState.Off);
+        if (insertedCartridge is null)
+            throw new InvalidOperationException("Insert an NROM cartridge before powering on.");
+
+        motherboard = new Motherboard(insertedCartridge, ppuStartupOffset: ppuStartupOffset);
+        inputSchedule.Clear();
+        pendingInputs.Clear();
+        latestState = ReadSettledState(Guid.NewGuid(), MachinePowerState.Paused);
+    });
+
+    public void PowerOff() => AdmitControl(() =>
+    {
+        if (latestState.PowerState == MachinePowerState.Off)
+            return;
+
+        runnerGeneration++;
+        motherboard = null;
+        pendingInputs.Clear();
+        latestState = latestState with
+        {
+            PowerState = MachinePowerState.Off,
+            ResetAsserted = false,
+            MasterClock = false
+        };
+    });
+
+    public void Start() => AdmitControl(() =>
+    {
+        RequirePowerState(MachinePowerState.Paused);
+        RestartPacingClock();
+        latestState = latestState with { PowerState = MachinePowerState.Running };
+        long generation = ++runnerGeneration;
+        _ = Task.Run(() => RunMasterClock(generation));
+    });
+
+    public void Pause() => AdmitControl(() =>
+    {
+        if (latestState.PowerState == MachinePowerState.Running)
+        {
+            runnerGeneration++;
+            latestState = latestState with { PowerState = MachinePowerState.Paused };
+        }
+    });
+
+    public void SetPacing(double? edgesPerSecond) => AdmitControl(() =>
+    {
+        if (edgesPerSecond is double rate && (!double.IsFinite(rate) || rate <= 0))
+            throw new ArgumentOutOfRangeException(nameof(edgesPerSecond));
+
+        masterEdgesPerSecond = edgesPerSecond;
+        RestartPacingClock();
+    });
+
+    public MachineState StepEdges(int count) => AdmitControl(() =>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        RequirePowerState(MachinePowerState.Paused);
+        for (int edge = 0; edge < count && AdvanceOneEdge(); edge++)
+        {
+        }
+        return latestState;
+    });
+
+    public MachineState StepCpuCycle() => AdmitControl(() =>
+    {
+        RequirePowerState(MachinePowerState.Paused);
+        while (AdvanceOneEdge() && !motherboard!.Cpu.CpuCycleBoundary)
+        {
+        }
+        return latestState;
+    });
+
+    public MachineState StepPpuDot() => AdmitControl(() =>
+    {
+        RequirePowerState(MachinePowerState.Paused);
+        while (AdvanceOneEdge() && !motherboard!.Ppu.DotBoundary)
+        {
+        }
+        return latestState;
+    });
+
+    public ScheduledInput QueueControllerButtons(int port, ControllerButtons buttons, ulong? targetEdge = null)
+        => AdmitControl(() =>
+        {
+            if (port is not (1 or 2))
+                throw new ArgumentOutOfRangeException(nameof(port));
+            return ScheduleInput(MachineInputKind.ControllerButtons, port, buttons, targetEdge);
+        });
+
+    public ScheduledInput QueueReset(ulong? targetEdge = null) => AdmitControl(() =>
+        ScheduleInput(MachineInputKind.WarmReset, null, ControllerButtons.None, targetEdge));
+
+    public MachineState GetState() => AdmitControl(() => latestState);
+
+    public IReadOnlyList<ScheduledInput> GetInputSchedule() =>
+        AdmitControl(() => Array.AsReadOnly(inputSchedule.ToArray()));
+
+    public void Dispose() => InAdmissionOrder(() =>
+    {
+        disposed = true;
+        runnerGeneration++;
+        motherboard = null;
+        pendingInputs.Clear();
+        return true;
+    });
+
+    private ScheduledInput ScheduleInput(
+        MachineInputKind kind, int? controllerPort, ControllerButtons buttons, ulong? targetEdge)
+    {
+        if (latestState.PowerState is not (MachinePowerState.Paused or MachinePowerState.Running))
+            throw new InvalidOperationException("Inputs require a powered, operational machine.");
+
+        ulong edge = targetEdge ?? checked(latestState.Edge + 1);
+        if (edge <= latestState.Edge)
+            throw new ArgumentOutOfRangeException(nameof(targetEdge), "The target edge must be in the future.");
+
+        var input = new ScheduledInput(edge, (ulong)inputSchedule.Count, kind, controllerPort, buttons);
+        pendingInputs.Enqueue(input, (input.TargetEdge, input.AdmissionOrder));
+        inputSchedule.Add(input);
+        return input;
+    }
+
+    private bool AdvanceOneEdge()
+    {
+        Motherboard board = motherboard!;
+        ulong attemptedEdge = checked(latestState.Edge + 1);
+        while (pendingInputs.TryPeek(out ScheduledInput? scheduled, out var priority) && priority.TargetEdge == attemptedEdge)
+        {
+            pendingInputs.Dequeue();
+            if (scheduled.Kind == MachineInputKind.WarmReset)
+                board.Reset.RequestWarmReset();
+            else
+            {
+                StandardController controller = scheduled.ControllerPort == 1 ? board.Controller1! : board.Controller2!;
+                controller.PressedButtons = scheduled.Buttons;
+            }
+        }
+
+        try
+        {
+            board.StepClockEdge();
+        }
+        catch (UndefinedHardwareSampleException exception)
+        {
+            latestState = latestState with
+            {
+                PowerState = MachinePowerState.Faulted,
+                Fault = new MachineFault(latestState.SessionId, attemptedEdge,
+                    exception.Access, exception.SampleAddress, exception.KnownMask)
+            };
+            return false;
+        }
+
+        latestState = ReadSettledState(latestState.SessionId, latestState.PowerState);
+        return true;
+    }
+
+    private MachineState ReadSettledState(Guid sessionId, MachinePowerState powerState)
+    {
+        Motherboard board = motherboard!;
+        return new MachineState(sessionId, board.Oscillator.MasterTransition, powerState, !board.Reset.ResetN.Value,
+            board.Oscillator.Clock.Value, board.Cpu.CpuCyclePhase, board.Ppu.Scanline, board.Ppu.Dot, null);
+    }
+
+    private void RunMasterClock(long generation)
+    {
+        while (true)
+        {
+            lock (executionLock)
+            {
+                if (disposed || runnerGeneration != generation || latestState.PowerState != MachinePowerState.Running)
+                    return;
+
+                // Give an admitted control the boundary before scheduling another edge.
+                if (nextAdmission <= Volatile.Read(ref requestedAdmission))
+                {
+                    Monitor.Wait(executionLock);
+                    continue;
+                }
+
+                if (masterEdgesPerSecond is double rate)
+                {
+                    double dueInSeconds = (latestState.Edge - pacingStartEdge + 1) / rate
+                        - Stopwatch.GetElapsedTime(pacingStartTimestamp).TotalSeconds;
+                    if (dueInSeconds > 0)
+                    {
+                        int waitMilliseconds = (int)Math.Clamp(Math.Ceiling(dueInSeconds * 1_000), 1, 1_000);
+                        Monitor.Wait(executionLock, waitMilliseconds);
+                        continue;
+                    }
+                }
+
+                if (!AdvanceOneEdge())
+                    return;
+            }
+        }
+    }
+
+    private void RestartPacingClock()
+    {
+        pacingStartTimestamp = Stopwatch.GetTimestamp();
+        pacingStartEdge = latestState.Edge;
+    }
+
+    private void RequirePowerState(MachinePowerState required)
+    {
+        if (latestState.PowerState != required)
+            throw new InvalidOperationException($"The machine must be {required} for this operation.");
+    }
+
+    private void AdmitControl(Action control) => AdmitControl(() =>
+    {
+        control();
+        return true;
+    });
+
+    private T AdmitControl<T>(Func<T> control) => InAdmissionOrder(() =>
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return control();
+    });
+
+    private T InAdmissionOrder<T>(Func<T> control)
+    {
+        long admission = Interlocked.Increment(ref requestedAdmission);
+        lock (executionLock)
+        {
+            while (admission != nextAdmission)
+                Monitor.Wait(executionLock);
+
+            try
+            {
+                return control();
+            }
+            finally
+            {
+                nextAdmission++;
+                Monitor.PulseAll(executionLock);
+            }
+        }
+    }
+}

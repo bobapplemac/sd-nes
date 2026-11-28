@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I15 are provisionally validated. The standard suite passed 135 tests on SDK 10.0.401, including four clock alignments and a synthetic NROM boot that produces pixels, pulse output and an NMI handler result. Independent external fixture results remain open. Continue with I16.
+I01 is complete. I02–I16 are provisionally validated. The standard suite passed 139 tests on SDK 10.0.401, including manual and paced replay, ordered input admission, reset stepping and fault publication. Independent external hardware fixtures remain open. Continue with I17.
 
 ## Foundation and hardware
 

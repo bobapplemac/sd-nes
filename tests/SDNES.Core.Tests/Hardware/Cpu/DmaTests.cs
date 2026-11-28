@@ -10,14 +10,22 @@ public sealed class DmaTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [DataRow(false, 513)]
-    [DataRow(true, 514)]
-    public void OamTransferUsesAlternatingReadsAndWritesAfterTheHalt(bool padWithThreeCycles, int haltedCycles)
+    [DataRow(false, 513, (byte)0x00)]
+    [DataRow(true, 514, (byte)0x00)]
+    [DataRow(false, 513, (byte)0x01)]
+    [DataRow(true, 514, (byte)0xFE)]
+    public void OamTransferUsesAlternatingReadsAndWritesAfterTheHalt(
+        bool padWithThreeCycles, int haltedCycles, byte initialOamAddress)
     {
         byte[] setup = padWithThreeCycles ? [0xA5, 0x00] : [];
-        Motherboard board = CreateBoard([.. setup, 0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA]);
+        Motherboard board = CreateBoard([
+            .. setup,
+            0xA9, initialOamAddress, 0x8D, 0x03, 0x20, // Set the PPU destination without changing halt parity.
+            0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA
+        ]);
         FindAtDataPhase(board, 0x4014, read: false);
         CloseCycle(board);
+        Assert.AreEqual(initialOamAddress, board.Ppu.OamAddress);
         ushort heldAddress = board.Cpu.Core.BusAddress;
 
         Assert.AreEqual(heldAddress, board.CpuAddress.Value);
@@ -38,9 +46,11 @@ public sealed class DmaTests
             Assert.IsFalse(board.CpuRead.Value || board.Cpu.DmaGetCycle);
             Assert.AreEqual(0x2004, board.CpuAddress.Value);
             CloseCycle(board);
-            Assert.AreEqual(ExpectedOamByte(offset), board.Ppu.ReadPhysicalOam(offset));
+            int destinationAddress = (initialOamAddress + offset) & 0xFF;
+            Assert.AreEqual(ExpectedOamByte(offset, initialOamAddress), board.Ppu.ReadPhysicalOam(destinationAddress));
         }
 
+        Assert.AreEqual(initialOamAddress, board.Ppu.OamAddress);
         Assert.AreEqual(heldAddress, board.CpuAddress.Value);
         CloseCycle(board);
         Assert.AreEqual(heldAddress + 1, board.Cpu.Core.BusAddress);
@@ -430,8 +440,8 @@ public sealed class DmaTests
         return new Motherboard(cartridge);
     }
 
-    private static byte ExpectedOamByte(int offset) =>
-        (byte)((offset ^ 0x5A) & ((offset & 3) == 2 ? 0xE3 : 0xFF));
+    private static byte ExpectedOamByte(int offset, int initialOamAddress = 0) =>
+        (byte)((offset ^ 0x5A) & (((initialOamAddress + offset) & 3) == 2 ? 0xE3 : 0xFF));
 
     private static void FindAtDataPhase(Motherboard board, ushort address, bool read)
     {

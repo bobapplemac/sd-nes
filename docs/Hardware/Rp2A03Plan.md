@@ -55,7 +55,7 @@ An implicit stop can occur when the load for a nonlooping one-byte sample ends p
 
 | Case | Expected result |
 |---|---|
-| VAL-SOC-001 | Write $4014 twice before a successful halt using a consecutive-write sequence. Verify the later page is used, the writes complete, and the first halt occurs on a read. With no DMC, trace one halt, an optional align, and 256 reads paired with $2004 writes. Repeat for both get/put phases. |
+| VAL-SOC-001 | Write $4014 twice before a successful halt using a consecutive-write sequence. Verify the later page is used, the writes complete, and the first halt occurs on a read. With no DMC, trace one halt, an optional align, and 256 reads paired with $2004 writes. Repeat for both get/put phases. Start at OAMADDR $01 and $FE in directed runs. Verify each byte at its wrapped destination with masking determined by that destination. After the final byte, OAMADDR returns to its starting value. |
 | VAL-SOC-002 | Request a DMC load and reload without OAM. Check the planned halt phase, retry through a core write, dummy and alignment cycles, one sample read, and one qualified completion of the held core operation after resumption. |
 | VAL-SOC-003 | Arrange an interior DMC get at an OAM get. Verify that DMC owns that get, OAM inserts an alignment and retries the same index, and neither byte is lost or repeated. Sweep the last two OAM puts for the tail alignment cases. |
 | VAL-SOC-004 | With status bits fixed and distinct internal/external bit 5 values, check an ordinary $4015 read's returned internal bit and unchanged external retention. Trace DMA with the held core address outside and inside $4000–$401F and check the internal register select independently of the external address. |

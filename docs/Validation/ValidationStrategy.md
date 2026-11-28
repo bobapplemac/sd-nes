@@ -135,14 +135,15 @@ The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a0
 | Run budget, settled edges | Results at boundary |
 |---|---|
 | 270,019,440, run all from the first menu | Many CPU checks completed. The suite had reached NMI Overlap IRQ, with no result written for that case by the run boundary. |
+| 209,159,440, NMI Overlap IRQ retest | Returned `$01` in the isolated run. |
 | 212,399,440, DMA page | DMA + open bus, DMA + $4015 read, and DMC + OAM DMA returned `$01`. DMA + $4016 read returned `$05`. Implicit DMA Abort returned `$09`, the expected pre-mid-1990 variant. DMC DMA Bus Conflicts and Explicit DMA Abort initially each returned `$0A`, error 2. |
 | 98,859,440, Explicit DMA Abort retest | Returned `$01` after the pending-reload and active DMA paths were corrected. All sixteen measured lengths match the fixture key `04 04 04 04 04 04 03 04 01 01 00 00 00 00 00 00`. Directed board tests separately check a completion discarded by the stopped reader and an abort blocked by a core write. |
+| 144,399,440, DMA page retest | DMA + $2002 read returned `$05`. DMA + $2007 read and DMA + $2007 write each returned `$01`. Open bus, $4015 read, $4016 read, DMC + OAM, and early implicit abort retained their previous passing results. Explicit abort returned `$01`. The remaining DMC DMA Bus Conflicts result was `$0A`. |
 | 92,979,440, DMC DMA Bus Conflicts retest | Returned `$0A`. The isolated case's ordinary controller read established D0 high. A later CPU-facing sample at WRAM $0516 was $00 where the fixture expected $01, while the corresponding ROM-$FF case at $0536 was $E1 as expected. See D32. |
 | 140,814,288, APU page | A required CPU DMA sample at $0216 had known mask $E0 and faulted, with the core PC at $4001. The fixture's APU Register Activation test includes a page-2 OAM DMA while the CPU holds a register-region read. The existing resolution rules qualify ROM/controller overlaps and leave the additional actively driven WRAM collision unresolved. |
 | 163,279,440, Frame Counter IRQ retest | Returned `$01` in the isolated run. |
 | 224,759,440, PPU timing page | Vblank beginning returned `$01`. Vblank end was still `$03`. Remaining cases on that page were unrun. |
-
-The DMA page also returned `$05` for DMA + $2002 read. The run captured the named result range from $0450 through $0498. DMA + $2007 read and write store their results below that range, so those two values remain unverified by this capture.
+| 310,639,440, Vblank end retest | Returned `$01` in the isolated run. The seven sampled flags matched `01 01 01 01 00 00 00`. |
 
 D31 proposes a qualified digital rule for the WRAM case. AccuracyCoin's test accepts more than one physical outcome for the driven controller bits in OAM page-2 reads and expects the driven WRAM D5 on coincident $4015 access. Mesen 2.1.1 combines controller and external reads without requiring external ROM. Adopt the narrowly qualified low-dominant controller result as a deterministic baseline if approved, with a directed test for driver masks, status D5 and controller clock continuity. The applicable evidence does not establish a universal contention priority. [Mesen 2.1.1 DMA reads](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L420-L482)
 

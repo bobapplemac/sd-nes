@@ -6,6 +6,35 @@ namespace SDNES.Tests.Hardware.Ppu;
 public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
+    public void OamAddressWriteDuringSpriteIdleSeedsTheNextEvaluation()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0x29);
+        fixture.WriteRegister(4, 0xA5);
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 310);
+
+        Assert.AreEqual((0, 310), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        fixture.WriteRegister(3, 0x29);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0, fixture.Ppu.OamAddress);
+
+        fixture.AdvanceDots(14);
+        Assert.AreEqual((0, 325), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        byte[] primaryOamBeforeWrite = Enumerable.Range(0, 256).Select(fixture.Ppu.ReadPhysicalOam).ToArray();
+        fixture.WriteRegister(3, 0x29);
+        fixture.AdvanceDots(341 - 325 + 65);
+
+        Assert.AreEqual((1, 65), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual((byte)0x29, fixture.Ppu.OamAddress);
+        Assert.AreEqual((byte)0xA5, fixture.ReadRegister(4));
+        CollectionAssert.AreEqual(primaryOamBeforeWrite,
+            Enumerable.Range(0, 256).Select(fixture.Ppu.ReadPhysicalOam).ToArray());
+    }
+
+    [TestMethod]
     public void OamDataAlternatesBetweenPrimaryAndSecondaryAfterEvaluationWraps()
     {
         const byte lastRejectedSpriteY = 0xE3;

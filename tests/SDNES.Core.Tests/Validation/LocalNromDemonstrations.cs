@@ -81,10 +81,9 @@ public sealed class LocalNromDemonstrations
             Assert.IsNull(machineState.Fault);
             ObservationBatch<VideoEvent> batch = video.ReadAvailable();
             Assert.AreEqual(0UL, batch.DroppedCount);
-            foreach (VideoEvent videoEvent in batch.Records)
+            foreach (DisplayFrame frame in assembler.AcceptVideoBatch(batch))
             {
-                DisplayFrame? frame = assembler.AcceptVideoEvent(videoEvent);
-                if (frame is not null && frame.OpaqueArgbPixels.Any(pixel => pixel != frame.OpaqueArgbPixels[0]))
+                if (frame.OpaqueArgbPixels.Any(pixel => pixel != frame.OpaqueArgbPixels[0]))
                     return frame;
             }
         }

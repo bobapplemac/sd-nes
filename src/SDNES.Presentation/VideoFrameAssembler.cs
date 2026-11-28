@@ -13,6 +13,28 @@ public sealed class VideoFrameAssembler
     private readonly uint[] pixels = new uint[Width * Height];
     private VideoEvent? frameStart;
     private int nextPixel;
+    private ulong droppedRecords;
+
+    public IReadOnlyList<DisplayFrame> AcceptVideoBatch(ObservationBatch<VideoEvent> batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.DroppedCount != droppedRecords)
+        {
+            // The oldest records may have been lost between drains. Start only
+            // from a frame marker that survived the overrun.
+            DiscardIncompleteFrame();
+            droppedRecords = batch.DroppedCount;
+        }
+
+        var completed = new List<DisplayFrame>();
+        foreach (VideoEvent video in batch.Records)
+        {
+            if (AcceptVideoEvent(video) is DisplayFrame frame)
+                completed.Add(frame);
+        }
+
+        return completed.AsReadOnly();
+    }
 
     public DisplayFrame? AcceptVideoEvent(VideoEvent video)
     {

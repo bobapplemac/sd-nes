@@ -1,3 +1,4 @@
+using SDNES.Cartridges;
 using SDNES.Observation;
 using SDNES.Presentation;
 
@@ -55,6 +56,46 @@ public sealed class PresentationTests
     }
 
     [TestMethod]
+    public void VideoBatchOverrunDiscardsTheStaleFrameAndRecoversAtTheNextMarker()
+    {
+        var assembler = new VideoFrameAssembler();
+        Guid session = Guid.NewGuid();
+        const int PixelCount = VideoFrameAssembler.Width * VideoFrameAssembler.Height;
+        VideoEvent firstMarker = FrameMarker(session, 1, 24);
+        VideoEvent nextMarker = FrameMarker(session, 2, 714_760);
+
+        Assert.HasCount(0, assembler.AcceptVideoBatch(new ObservationBatch<VideoEvent>(
+            [firstMarker, FramePixel(firstMarker, 0, 0x30)], 0, false)));
+        VideoEvent[] afterGap = Enumerable.Range(1, PixelCount - 1)
+            .Select(pixel => FramePixel(firstMarker, pixel, 0x30)).ToArray();
+        Assert.HasCount(0, assembler.AcceptVideoBatch(new ObservationBatch<VideoEvent>(afterGap, 3, false)));
+
+        const int HalfFrame = PixelCount / 2;
+        VideoEvent[] nextBeginning = [nextMarker, .. Enumerable.Range(0, HalfFrame)
+            .Select(pixel => FramePixel(nextMarker, pixel, 0x0F))];
+        Assert.HasCount(0, assembler.AcceptVideoBatch(new ObservationBatch<VideoEvent>(nextBeginning, 3, false)));
+        VideoEvent[] nextEnd = Enumerable.Range(HalfFrame, HalfFrame)
+            .Select(pixel => FramePixel(nextMarker, pixel, 0x0F)).ToArray();
+        DisplayFrame recovered = assembler.AcceptVideoBatch(new ObservationBatch<VideoEvent>(nextEnd, 3, false)).Single();
+        Assert.AreEqual(2UL, recovered.Frame);
+        Assert.AreEqual(nextMarker.Edge, recovered.FirstEdge);
+        Assert.AreEqual(nextEnd[^1].Edge, recovered.LastEdge);
+        Assert.IsTrue(recovered.OpaqueArgbPixels.All(pixel => pixel == 0xFF000000U));
+    }
+
+    private static VideoEvent FrameMarker(Guid session, ulong frame, ulong edge) =>
+        new(session, edge, frame, VideoEventKind.FrameStart, 0, 0, 0, 0, 0, 0);
+
+    private static VideoEvent FramePixel(VideoEvent marker, int index, byte paletteCode)
+    {
+        int y = index / VideoFrameAssembler.Width;
+        int x = index % VideoFrameAssembler.Width;
+        ulong edge = marker.Edge + (ulong)((y * 341 + x + 1) * 8);
+        return new VideoEvent(marker.SessionId, edge, marker.Frame, VideoEventKind.Pixel,
+            y, x + 1, (byte)x, (byte)y, paletteCode, 0);
+    }
+
+    [TestMethod]
     public void AudioMixAndResamplingAreIndependentOfBatchSize()
     {
         Guid session = Guid.NewGuid();
@@ -81,5 +122,61 @@ public sealed class PresentationTests
         Assert.AreEqual((float)NesAudioMixer.Mix(pulse), expected[1]);
         Assert.AreEqual((float)NesAudioMixer.Mix(mixed), expected[2]);
         Assert.AreEqual(0f, expected[^1]);
+    }
+
+    [TestMethod]
+    public void AudioPlaybackRestartsAtTheFirstSurvivingLevelAndClosesWithItsSession()
+    {
+        using var machine = new NesMachine();
+        byte[] program =
+        [
+            0xA9, 0x10, 0x8D, 0x11, 0x40,
+            0xA9, 0x20, 0x8D, 0x11, 0x40,
+            0xA9, 0x30, 0x8D, 0x11, 0x40,
+            0x4C, 0x0F, 0x80
+        ];
+        var prg = new byte[16_384];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        machine.InsertCartridge(NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal,
+            prg, new byte[8_192]));
+        machine.PowerOn();
+        using var playback = new NtscAudioPlayback(machine, capacity: 1);
+        using ObservationReader<AudioEvent> reference = machine.OpenAudioReader(8);
+        AudioPlaybackBatch initial = playback.ReadAvailable();
+        Assert.IsFalse(initial.Discontinuity);
+        Assert.HasCount(1, initial.Samples);
+
+        MachineState boundary = machine.StepEdges(800);
+        ObservationBatch<AudioEvent> events = reference.ReadAvailable();
+        Assert.AreEqual(0UL, events.DroppedCount);
+        CollectionAssert.AreEqual(new byte[] { 0, 0x10, 0x20, 0x30 }, events.Records.Select(audio => audio.Dmc).ToArray());
+        AudioEvent survivingLevel = events.Records[^1];
+        var expected = new NtscAudioResampler(survivingLevel);
+
+        AudioPlaybackBatch recovered = playback.ReadAvailable();
+        Assert.IsTrue(recovered.Discontinuity);
+        Assert.AreEqual(2UL, recovered.DroppedCount);
+        CollectionAssert.AreEqual(expected.ResampleThrough(boundary.Edge, []).ToArray(), recovered.Samples.ToArray());
+        Assert.AreEqual((float)NesAudioMixer.Mix(survivingLevel), recovered.Samples.Single());
+
+        boundary = machine.StepEdges(1_000);
+        AudioPlaybackBatch heldLevel = playback.ReadAvailable();
+        Assert.IsFalse(heldLevel.Discontinuity);
+        Assert.AreEqual(2UL, heldLevel.DroppedCount);
+        CollectionAssert.AreEqual(expected.ResampleThrough(boundary.Edge, []).ToArray(), heldLevel.Samples.ToArray());
+        Assert.IsNotEmpty(heldLevel.Samples);
+
+        machine.PowerOff();
+        machine.PowerOn();
+        AudioPlaybackBatch closed = playback.ReadAvailable();
+        Assert.IsTrue(closed.Closed);
+        Assert.HasCount(0, closed.Samples);
+
+        using var freshPlayback = new NtscAudioPlayback(machine, capacity: 1);
+        machine.Dispose();
+        AudioPlaybackBatch disposed = freshPlayback.ReadAvailable();
+        Assert.IsTrue(disposed.Closed);
+        Assert.HasCount(0, disposed.Samples);
     }
 }

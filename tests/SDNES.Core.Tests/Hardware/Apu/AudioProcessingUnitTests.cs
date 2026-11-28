@@ -95,6 +95,49 @@ public sealed class AudioProcessingUnitTests
     }
 
     [TestMethod]
+    [DataRow(29831)]
+    [DataRow(29832)]
+    public void FrameStatusAcknowledgedOutsideTheAssertionWindowClearsOnTheFollowingGet(int readCycle)
+    {
+        AudioProcessingUnit apu = new();
+        apu.ReleaseReset(firstCycleGet: true);
+        for (int cycle = 1; cycle <= readCycle; cycle++)
+            apu.ClockCpuBoundary(enteringGet: cycle % 2 == 0);
+
+        Assert.IsTrue(apu.Status.FrameInterruptRequested);
+        Assert.AreEqual(0x40, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+        Assert.IsFalse(apu.Status.FrameInterruptRequested);
+        Assert.IsTrue(apu.Status.FrameInterruptStatus);
+
+        if (readCycle % 2 == 0)
+        {
+            apu.ClockCpuBoundary(enteringGet: false);
+            Assert.IsTrue(apu.Status.FrameInterruptStatus);
+        }
+
+        apu.ClockCpuBoundary(enteringGet: true);
+        Assert.AreEqual(0, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+    }
+
+    [TestMethod]
+    public void FiveStepModeWriteWithoutInhibitKeepsPreviouslyAssertedFrameStatus()
+    {
+        AudioProcessingUnit apu = new();
+        apu.ReleaseReset(firstCycleGet: true);
+        for (int cycle = 1; cycle <= 29832; cycle++)
+            apu.ClockCpuBoundary(enteringGet: cycle % 2 == 0);
+
+        apu.LatchRegisterWrite(0x4017, 0x80, writeOnGet: true);
+        Assert.IsTrue(apu.Status.FrameInterruptStatus);
+
+        for (int elapsed = 1; elapsed <= 4; elapsed++)
+            apu.ClockCpuBoundary(enteringGet: elapsed % 2 == 0);
+
+        Assert.IsTrue(apu.FiveStepMode);
+        Assert.AreEqual(0x40, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+    }
+
+    [TestMethod]
     [DataRow(29827, false)]
     [DataRow(29828, true)]
     [DataRow(29829, true)]

@@ -85,7 +85,7 @@ internal sealed class GamePaletteControls : WrapPanel
                 if (preset is not null)
                     return FromPreset(preset);
 
-                message.Text = "Saved palette selection is unavailable. Using SD-NES.";
+                message.Text = $"Saved palette selection is unavailable. Using {BuiltInNesPalettes.Default.Name}.";
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)

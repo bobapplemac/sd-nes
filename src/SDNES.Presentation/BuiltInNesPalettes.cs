@@ -4,12 +4,13 @@ public sealed record NesPalettePreset(string Id, string Name, NesRgbPalette Colo
 
 public static class BuiltInNesPalettes
 {
-    public static NesPalettePreset Default { get; } = new("sd-nes", "SD-NES", NesRgbPalette.SdNes);
+    public static NesPalettePreset Default { get; } = new("persune-2c02g-us", "Persune 2C02G (US)",
+        ReadPalette("2C02G_U_wiki.pal"));
 
     public static IReadOnlyList<NesPalettePreset> All { get; } = Array.AsReadOnly<NesPalettePreset>(
     [
+        new("sd-nes", "SD-NES", NesRgbPalette.SdNes),
         Default,
-        new("persune-2c02g-us", "Persune 2C02G (US)", ReadPalette("2C02G_U_wiki.pal")),
         new("persune-gvusb2-ntsc-m", "Persune GV-USB2 (NTSC-M)",
             ReadPalette("2C02G_aps_ela_NTSC_persune_GVUSB2_NTSC_M.pal"))
     ]);

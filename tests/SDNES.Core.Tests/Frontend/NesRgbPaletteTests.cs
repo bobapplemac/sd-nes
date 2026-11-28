@@ -7,6 +7,16 @@ namespace SDNES.Core.Tests.Frontend;
 public sealed class NesRgbPaletteTests
 {
     [TestMethod]
+    public void DefaultUsesPersuneUsAndRetainsTheSavedSdNesPresetId()
+    {
+        Assert.AreEqual("persune-2c02g-us", BuiltInNesPalettes.Default.Id);
+        Assert.AreSame(BuiltInNesPalettes.Default,
+            BuiltInNesPalettes.All.Single(preset => preset.Id == "persune-2c02g-us"));
+        Assert.AreSame(NesRgbPalette.SdNes,
+            BuiltInNesPalettes.All.Single(preset => preset.Id == "sd-nes").Colors);
+    }
+
+    [TestMethod]
     public void BasePalettePreservesRgbAndDerivesNtscEmphasis()
     {
         var rgb = new byte[192];

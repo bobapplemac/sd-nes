@@ -10,8 +10,10 @@ public static class CartridgeImageLoader
             throw new InvalidDataException("The iNES/NES 2.0 header is truncated.");
 
         NromHeader header = ParseHeader(image[..HeaderSize]);
-        if (image.Length != HeaderSize + header.PrgSize + header.ChrSize)
-            throw new InvalidDataException("The image length does not match its PRG-ROM and CHR-ROM declarations.");
+        int declaredImageLength = HeaderSize + header.PrgSize + header.ChrSize;
+        if (image.Length != declaredImageLength)
+            throw new InvalidDataException(
+                $"The image contains {image.Length} bytes. Its header and declared PRG-ROM and CHR-ROM require {declaredImageLength}.");
 
         return NromCartridge.Create(header.Variant, header.Mirroring,
             image.Slice(HeaderSize, header.PrgSize), image[(HeaderSize + header.PrgSize)..]);
@@ -56,8 +58,12 @@ public static class CartridgeImageLoader
             throw new NotSupportedException("Only mapper 0 submapper 0 is supported.");
         if ((flags7 & 3) != 0)
             throw new NotSupportedException("Only the standard NES console type is supported.");
-        if ((flags6 & 0x0E) != 0)
-            throw new NotSupportedException("Battery RAM, trainers and four-screen mirroring are outside the supported NROM configurations.");
+        if ((flags6 & 0x02) != 0)
+            throw new NotSupportedException("Header byte 6 declares battery-backed memory.");
+        if ((flags6 & 0x04) != 0)
+            throw new NotSupportedException("Header byte 6 declares a trainer.");
+        if ((flags6 & 0x08) != 0)
+            throw new NotSupportedException("Header byte 6 declares four-screen mirroring.");
 
         if (nes20)
             ValidateNes20Extensions(header);
@@ -91,14 +97,24 @@ public static class CartridgeImageLoader
 
     private static void ValidateNes20Extensions(ReadOnlySpan<byte> header)
     {
-        if (header[10] != 0 || header[11] != 0)
-            throw new NotSupportedException("The NES 2.0 header declares extra RAM or nonvolatile memory.");
-        if ((header[12] & 0xFC) != 0 || header[13] != 0 || (header[14] & 0xFC) != 0 || (header[15] & 0xC0) != 0)
-            throw new InvalidDataException("The NES 2.0 header contains reserved metadata bits for a standard console.");
+        if (header[10] != 0)
+            throw new NotSupportedException("NES 2.0 byte 10 declares PRG RAM or nonvolatile memory.");
+        if (header[11] != 0)
+            throw new NotSupportedException("NES 2.0 byte 11 declares CHR RAM or nonvolatile memory.");
+        if ((header[12] & 0xFC) != 0)
+            throw new InvalidDataException("NES 2.0 timing byte 12 has reserved bits set.");
         if (header[12] is not (0 or 2))
-            throw new NotSupportedException("The NES 2.0 timing declaration does not include NTSC.");
-        if (header[14] != 0 || header[15] > 1)
-            throw new NotSupportedException("The NES 2.0 header declares miscellaneous ROMs or a different controller type.");
+            throw new NotSupportedException($"NES 2.0 timing mode {header[12]} from byte 12 excludes NTSC.");
+        if (header[13] != 0)
+            throw new InvalidDataException("NES 2.0 byte 13 must be zero for a standard console.");
+        if ((header[14] & 0xFC) != 0)
+            throw new InvalidDataException("NES 2.0 miscellaneous ROM byte 14 has reserved bits set.");
+        if (header[14] != 0)
+            throw new NotSupportedException($"NES 2.0 byte 14 declares {header[14]} miscellaneous ROMs.");
+        if ((header[15] & 0x80) != 0)
+            throw new InvalidDataException("NES 2.0 expansion device byte 15 has its reserved high bit set.");
+        if (header[15] > 1)
+            throw new NotSupportedException($"NES 2.0 byte 15 declares unsupported expansion device ${header[15]:X2}.");
     }
 
     private static int ReadRomSize(byte lowSize, int highSize, int unitSize)

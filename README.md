@@ -48,3 +48,5 @@ dotnet test SD-NES.slnx
 ```
 
 The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requires no cartridge image files.
+
+Run a headless script with `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. See the [CLI command reference](docs/Frontends/FrontendPlan.md#headless-cli).

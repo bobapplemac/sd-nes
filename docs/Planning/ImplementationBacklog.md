@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I12 are provisionally validated. The standard suite passed 102 tests on SDK 10.0.401, including OAM evaluation, sprite fetches, composition, clipping and sprite-zero timing. Continue with I13.
+I01 is complete. I02–I13 are provisionally validated. The standard suite passed 112 tests on SDK 10.0.401, including frame IRQ timing, pulse duty and sweep, length reload collisions, triangle gating and noise feedback. Continue with I14.
 
 ## Foundation and hardware
 

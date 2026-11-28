@@ -34,7 +34,7 @@ internal sealed class Rp2A03G(
     private byte? pendingControllerOutput;
 
     public CpuCore Core { get; } = new();
-    public ApuStatusPort ApuStatus { get; } = new();
+    public AudioProcessingUnit Apu { get; } = new();
     public int CpuCyclePhase { get; private set; }
     public bool CpuCycleBoundary { get; private set; }
     public bool ExternalTransferCompleted { get; private set; }
@@ -55,11 +55,8 @@ internal sealed class Rp2A03G(
 
         CompleteCpuCycle();
         DmaGetCycle = !DmaGetCycle;
-        if (DmaGetCycle)
-        {
-            ApuStatus.ClockGetBoundary();
-        }
-        else if (pendingControllerOutput is byte nextControllerOutput)
+        Apu.ClockCpuBoundary(DmaGetCycle);
+        if (!DmaGetCycle && pendingControllerOutput is byte nextControllerOutput)
         {
             // OUT0–2 publish only when the APU phase enters PUT.
             controllerOutputLatch = nextControllerOutput;
@@ -77,10 +74,11 @@ internal sealed class Rp2A03G(
         {
             DmaGetCycle = true;
             Core.PrepareResetSequence();
+            Apu.ReleaseReset(firstCycleGet: DmaGetCycle);
         }
         else
         {
-            ApuStatus.ClearFrameInterrupt();
+            Apu.AssertReset();
             pendingControllerOutput = null;
         }
 
@@ -112,7 +110,7 @@ internal sealed class Rp2A03G(
 
     private void CompleteCpuCycle()
     {
-        bool irqN = cartridgeIrqN.Value && !ApuStatus.FrameInterruptRequested;
+        bool irqN = cartridgeIrqN.Value && !Apu.Status.FrameInterruptRequested;
         Core.SampleInterruptLines(nmiN.Value, irqN);
 
         if (!Core.BusRead)
@@ -120,6 +118,8 @@ internal sealed class Rp2A03G(
             internalRetainedData = Core.BusWriteData;
             if (Core.BusAddress == Controller1Address)
                 pendingControllerOutput = (byte)(internalRetainedData & 7);
+            else if (Core.BusAddress is >= 0x4000 and <= 0x4017)
+                Apu.LatchRegisterWrite(Core.BusAddress, internalRetainedData, DmaGetCycle);
             ExternalTransferCompleted = true;
             Core.CompleteBusCycle(0);
             return;
@@ -128,7 +128,7 @@ internal sealed class Rp2A03G(
         if (Core.BusAddress == ApuStatusAddress)
         {
             // The peripheral supplies the internal data path while the external bus floats.
-            byte status = ApuStatus.SampleStatusAndAcknowledgeFrameInterrupt(internalRetainedData);
+            byte status = Apu.SampleStatusAndAcknowledgeFrameInterrupt(internalRetainedData);
             Core.CompleteBusCycle(status);
             return;
         }

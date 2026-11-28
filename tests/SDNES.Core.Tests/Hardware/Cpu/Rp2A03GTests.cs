@@ -76,7 +76,7 @@ public sealed class Rp2A03GTests
 
         Assert.AreEqual((ushort)0x4015, board.CpuAddress.Value);
         Assert.IsTrue(board.CpuRead.Value);
-        board.Cpu.ApuStatus.AssertFrameInterrupt(inhibited: false);
+        board.Cpu.Apu.Status.AssertFrameInterrupt(inhibited: false);
 
         // Emulate a distinct retained external value while the CPU
         // is disconnected from these data lines by its status decode.
@@ -92,7 +92,7 @@ public sealed class Rp2A03GTests
         Assert.AreEqual((byte)0x40, board.Cpu.Core.A);
         Assert.AreEqual((byte)0x20, board.CpuData.Value);
         Assert.IsFalse(board.Cpu.ExternalTransferCompleted);
-        Assert.IsFalse(board.Cpu.ApuStatus.FrameInterruptRequested);
+        Assert.IsFalse(board.Cpu.Apu.Status.FrameInterruptRequested);
     }
 
     private sealed class CpuBoardFixture

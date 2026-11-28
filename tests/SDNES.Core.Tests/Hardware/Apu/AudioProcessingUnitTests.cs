@@ -1,0 +1,154 @@
+using SDNES.Hardware.Apu;
+
+namespace SDNES.Core.Tests.Hardware.Apu;
+
+[TestClass]
+public sealed class AudioProcessingUnitTests
+{
+    [TestMethod]
+    [DataRow(true, 4)]
+    [DataRow(false, 3)]
+    public void FiveStepWriteRestartsOnSecondGetAndClocksLength(bool writeOnGet, int delay)
+    {
+        AudioProcessingUnit apu = new();
+        apu.ReleaseReset(firstCycleGet: true);
+        apu.LatchRegisterWrite(0x4015, 1, writeOnGet);
+        apu.LatchRegisterWrite(0x4003, 0, writeOnGet);
+        apu.LatchRegisterWrite(0x4017, 0x80, writeOnGet);
+
+        for (int elapsed = 1; elapsed < delay; elapsed++)
+        {
+            apu.ClockCpuBoundary(writeOnGet == (elapsed % 2 == 0));
+            Assert.IsFalse(apu.FiveStepMode);
+            Assert.AreEqual((byte)10, apu.Pulse1.Length.Value);
+        }
+
+        apu.ClockCpuBoundary(enteringGet: true);
+        Assert.IsTrue(apu.FiveStepMode);
+        Assert.AreEqual(0, apu.FrameSequenceAge);
+        Assert.AreEqual((byte)9, apu.Pulse1.Length.Value);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void FourStepIrqSeparatesReadableStatusFromRequest(bool inhibit)
+    {
+        AudioProcessingUnit apu = new();
+        if (inhibit)
+            apu.LatchRegisterWrite(0x4017, 0x40, writeOnGet: false);
+        apu.AssertReset();
+        apu.ReleaseReset(firstCycleGet: true);
+        for (int age = 1; age <= 29827; age++)
+            apu.ClockCpuBoundary(enteringGet: age % 2 == 0);
+
+        Assert.AreEqual(0, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+        apu.ClockCpuBoundary(enteringGet: true);
+        Assert.AreEqual(!inhibit, apu.Status.FrameInterruptRequested);
+        Assert.AreEqual(0x40, apu.SampleStatusAndAcknowledgeFrameInterrupt(0x20) & 0x40);
+        Assert.IsFalse(apu.Status.FrameInterruptRequested);
+        Assert.AreEqual(0x60, apu.SampleStatusAndAcknowledgeFrameInterrupt(0x20) & 0x60);
+        apu.ClockCpuBoundary(enteringGet: false);
+        apu.ClockCpuBoundary(enteringGet: true);
+        Assert.AreEqual(0, apu.FrameSequenceAge);
+        Assert.AreEqual(inhibit ? 0 : 0x40, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+    }
+
+    [TestMethod]
+    public void PulseTimerReloadAdvancesTheDutySequenceWithoutResettingItsDividerOnWrite()
+    {
+        PulseChannel pulse = new(pulseOne: true);
+        pulse.Length.SetEnabled(true);
+        pulse.LatchDutyAndEnvelope(0x1C);
+        pulse.LatchTimerLow(16);
+        pulse.LatchTimerHighAndLength(0);
+        pulse.Length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)0, pulse.DigitalLevel);
+
+        pulse.ClockTimer();
+        Assert.AreEqual((byte)7, pulse.DutyIndex);
+        Assert.AreEqual((byte)12, pulse.DigitalLevel);
+        Assert.AreEqual((ushort)16, pulse.TimerDivider);
+        pulse.LatchTimerHighAndLength(0);
+        Assert.AreEqual((byte)0, pulse.DutyIndex);
+        Assert.AreEqual((ushort)16, pulse.TimerDivider);
+        for (int elapsed = 0; elapsed < 16; elapsed++)
+            pulse.ClockTimer();
+        Assert.AreEqual((byte)0, pulse.DutyIndex);
+        pulse.ClockTimer();
+        Assert.AreEqual((byte)7, pulse.DutyIndex);
+    }
+
+    [TestMethod]
+    [DataRow(true, 9)]
+    [DataRow(false, 10)]
+    public void NegatingSweepUsesEachPulseUnitsHardwareCarry(bool pulseOne, int targetPeriod)
+    {
+        PulseChannel pulse = new(pulseOne);
+        pulse.LatchTimerLow(20);
+        pulse.LatchSweep(0x89);
+        pulse.ClockHalfFrame();
+        Assert.AreEqual((ushort)targetPeriod, pulse.TimerPeriod);
+    }
+
+    [TestMethod]
+    public void LengthDecrementConsumesReloadEvenWhenTheNewCountIsZero()
+    {
+        LengthCounter length = new();
+        length.SetEnabled(true);
+        length.LatchReloadWrite(index: 3);
+        length.ApplyLengthRegisterWrites();
+        length.ClockHalfFrame();
+        length.ApplyLengthRegisterWrites();
+
+        length.LatchHaltWrite(true);
+        length.LatchReloadWrite(index: 0);
+        length.ClockHalfFrame();
+        length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)0, length.Value);
+        Assert.IsTrue(length.Halted);
+
+        length.LatchReloadWrite(index: 0);
+        length.ClockHalfFrame();
+        length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)10, length.Value);
+        length.SetEnabled(false);
+        Assert.AreEqual((byte)0, length.Value);
+    }
+
+    [TestMethod]
+    public void TriangleHoldsItsDacWhenTheLinearGateCloses()
+    {
+        TriangleChannel triangle = new();
+        triangle.Length.SetEnabled(true);
+        triangle.LatchLinearControl(1);
+        triangle.LatchTimerHighAndLength(0);
+        triangle.Length.ApplyLengthRegisterWrites();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)15, triangle.DigitalLevel);
+        triangle.ClockQuarterFrame();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)14, triangle.DigitalLevel);
+        triangle.ClockQuarterFrame();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)14, triangle.DigitalLevel);
+    }
+
+    [TestMethod]
+    public void NoisePeriodAndFeedbackModeProduceDistinctSequences()
+    {
+        NoiseChannel longNoise = new();
+        NoiseChannel shortNoise = new();
+        shortNoise.LatchTimerAndMode(0x80);
+        longNoise.ClockTimer();
+        shortNoise.ClockTimer();
+        Assert.AreEqual((ushort)1, longNoise.ShiftRegister);
+        for (int clock = 1; clock < 20; clock++)
+        {
+            longNoise.ClockTimer();
+            shortNoise.ClockTimer();
+        }
+        Assert.AreEqual((ushort)0x0020, longNoise.ShiftRegister);
+        Assert.AreEqual((ushort)0x4020, shortNoise.ShiftRegister);
+    }
+}

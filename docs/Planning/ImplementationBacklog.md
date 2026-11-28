@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I18 have provisional implementation evidence. I19's portable presentation adapters pass the directed raster and audio tests. I19's graphical view and I20 await the D15 toolkit selection. I21 has 165 passing standard cases, 360,000 passing independent ISA scenarios and both local NROM demonstrations. The [independent timing results](../Validation/ValidationStrategy.md#accuracycoin-timing-qualification) supersede any earlier assumption that all P10 or P12 cases are qualified. D31–D34 remain open. Release qualification remains open.
+I01 is complete. I02–I18 have provisional implementation evidence. I19's portable adapters pass the raster and audio tests. I20's portable waveform projection passes its signal, packed-bit and overrun cases. The graphical portions of I19 and I20 await the D15 toolkit selection. I21 has 169 passing standard cases, 360,000 passing independent ISA scenarios and both local NROM demonstrations. The [independent timing results](../Validation/ValidationStrategy.md#accuracycoin-timing-qualification) supersede any earlier assumption that all P10 or P12 cases are qualified. D31–D34 remain open. Release qualification remains open.
 
 ## Foundation and hardware
 

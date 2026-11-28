@@ -38,6 +38,8 @@ I19's independent presentation library assembles complete 256×240 frames from o
 
 The audio adapter applies the published nonlinear pulse and triangle/noise/DMC mix and samples held levels on a rational NTSC timestamp grid. The adapter emits normalized unipolar mono samples. A device backend will own gain, DC blocking if used, buffering, underruns and device recovery. Tests check one full timestamped raster and that audio samples are identical across batch boundaries. [APU mixer derivation](https://www.nesdev.org/wiki/APU_Mixer)
 
+The logic analyzer can project a drained trace batch onto a whole signal or one bit of a packed bus. Its waveform segments use inclusive settled edges and preserve the value, driven, known and conflict masks. An attachment sample before a trigger establishes a single observed point. Dropped records are reported per capture, and a signal's coverage starts at its first surviving sample and ends within the drained batch. The adapter gives the graphical view bounded waveform data through the existing trace API. [Waveform source](../../src/SDNES.Presentation/DigitalWaveform.cs)
+
 ## Headless CLI
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.

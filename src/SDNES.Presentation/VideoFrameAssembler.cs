@@ -2,15 +2,35 @@ using SDNES.Observation;
 
 namespace SDNES.Presentation;
 
-public sealed record DisplayFrame(
-    Guid SessionId, ulong Frame, ulong FirstEdge, ulong LastEdge, IReadOnlyList<uint> OpaqueArgbPixels);
+public readonly record struct DisplayPixel(byte PaletteCode, byte Emphasis);
+
+public sealed record DisplayFrame(Guid SessionId, ulong Frame, ulong FirstEdge, ulong LastEdge,
+    IReadOnlyList<DisplayPixel> DigitalPixels, IReadOnlyList<uint> OpaqueArgbPixels)
+{
+    // OpaqueArgbPixels is always the SD-NES mapping used by the existing validation fixtures.
+    public IReadOnlyList<uint> MapColors(NesRgbPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        if (palette == NesRgbPalette.SdNes)
+            return OpaqueArgbPixels;
+
+        var colors = new uint[DigitalPixels.Count];
+        for (int index = 0; index < colors.Length; index++)
+        {
+            DisplayPixel pixel = DigitalPixels[index];
+            colors[index] = palette.ToOpaqueArgb(pixel.PaletteCode, pixel.Emphasis);
+        }
+        return Array.AsReadOnly(colors);
+    }
+}
 
 public sealed class VideoFrameAssembler
 {
     public const int Width = 256;
     public const int Height = 240;
 
-    private readonly uint[] pixels = new uint[Width * Height];
+    private readonly DisplayPixel[] digitalPixels = new DisplayPixel[Width * Height];
+    private readonly uint[] sdNesColors = new uint[Width * Height];
     private VideoEvent? frameStart;
     private int nextPixel;
     private ulong droppedRecords;
@@ -55,13 +75,15 @@ public sealed class VideoFrameAssembler
             return null;
         }
 
-        pixels[nextPixel++] = NtscDisplayPalette.ToOpaqueArgb(video.PaletteCode, video.Emphasis);
-        if (nextPixel != pixels.Length)
+        // The PPU has already applied grayscale to the palette code in the observation.
+        digitalPixels[nextPixel] = new DisplayPixel(video.PaletteCode, video.Emphasis);
+        sdNesColors[nextPixel++] = NesRgbPalette.SdNes.ToOpaqueArgb(video.PaletteCode, video.Emphasis);
+        if (nextPixel != digitalPixels.Length)
             return null;
 
         frameStart = null;
         return new DisplayFrame(video.SessionId, video.Frame, first.Edge, video.Edge,
-            Array.AsReadOnly((uint[])pixels.Clone()));
+            Array.AsReadOnly((DisplayPixel[])digitalPixels.Clone()), Array.AsReadOnly((uint[])sdNesColors.Clone()));
     }
 
     public void DiscardIncompleteFrame() => frameStart = null;

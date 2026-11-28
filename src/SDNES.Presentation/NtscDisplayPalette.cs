@@ -53,7 +53,12 @@ public static class NtscDisplayPalette
             blue += brightnessOffset;
         }
 
-        // Each NTSC emphasis bit attenuates the other two display channels.
+        return ApplyEmphasis(red, green, blue, emphasis);
+    }
+
+    // This display approximation attenuates the other two channels for each NTSC emphasis bit.
+    internal static uint ApplyEmphasis(double red, double green, double blue, byte emphasis)
+    {
         if ((emphasis & 1) != 0)
         {
             green *= EmphasisAttenuation;

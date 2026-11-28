@@ -13,6 +13,11 @@ NAudio.Core and NAudio.WinMM 2.2.1
 Copyright 2020 Mark Heath
 https://github.com/naudio/NAudio/blob/v2.2.1/license.txt
 
+Persune 2C02G (US) and GV-USB2 (NTSC-M) RGB palettes
+Copyright 2024 Persune, MIT No Attribution (MIT-0)
+https://github.com/Gumball2415/pally/tree/bc3e51bd33440e8cc44cd2a8a0edf0f313af678e
+See Palettes/Persune-LICENSE.txt.
+
 Tmds.DBus.Protocol 0.94.1
 Copyright 2006 Alp Toker <alp@atoker.com>
 Copyright 2010 Other Contributors

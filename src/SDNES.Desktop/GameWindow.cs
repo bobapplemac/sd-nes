@@ -17,7 +17,7 @@ namespace SDNES.Desktop;
 internal sealed class GameWindow : Window
 {
     private readonly NesMachine machine = new();
-    private readonly Image display = new() { Stretch = Stretch.Uniform };
+    private readonly Image display = new() { Stretch = Stretch.Uniform, Focusable = true };
     private readonly TextBlock cartridgeLabel = new() { Text = "No cartridge loaded" };
     private readonly TextBlock machineStatus = new();
     private readonly TextBlock audioStatus = new() { Text = "Audio off" };
@@ -39,7 +39,9 @@ internal sealed class GameWindow : Window
         SelectedIndex = 0
     };
     private WorkbenchWindow? workbench;
+    private readonly GamePaletteControls paletteControls;
     private WriteableBitmap? bitmap;
+    private DisplayFrame? displayedFrame;
     private ObservationReader<VideoEvent>? video;
     private VideoFrameAssembler? frameAssembler;
     private NtscAudioPlayback? audio;
@@ -90,6 +92,10 @@ internal sealed class GameWindow : Window
         var header = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
         header.Children.Add(cartridgeLabel);
         header.Children.Add(toolbar);
+        paletteControls = new GamePaletteControls(this, message);
+        paletteControls.PaletteChanged += RedrawDisplayedFrame;
+        paletteControls.GotFocus += (_, _) => ReleaseController();
+        header.Children.Add(paletteControls);
         DockPanel.SetDock(header, Dock.Top);
         page.Children.Add(header);
 
@@ -102,7 +108,9 @@ internal sealed class GameWindow : Window
         footer.Children.Add(message);
         DockPanel.SetDock(footer, Dock.Bottom);
         page.Children.Add(footer);
-        page.Children.Add(new Border { Background = Brushes.Black, Child = display });
+        var screen = new Border { Background = Brushes.Black, Child = display };
+        screen.PointerPressed += (_, _) => display.Focus();
+        page.Children.Add(screen);
         Content = page;
 
         AddHandler(KeyDownEvent, PressControllerKey, RoutingStrategies.Tunnel);
@@ -247,7 +255,8 @@ internal sealed class GameWindow : Window
             if (frames.Count != 0)
             {
                 omittedDisplayFrames += (ulong)(frames.Count - 1);
-                ShowFrame(frames[^1]);
+                displayedFrame = frames[^1];
+                RedrawDisplayedFrame();
             }
         }
 
@@ -299,8 +308,12 @@ internal sealed class GameWindow : Window
         presentationLoss.IsVisible = losses.Count != 0;
     }
 
-    private unsafe void ShowFrame(DisplayFrame frame)
+    private unsafe void RedrawDisplayedFrame()
     {
+        if (displayedFrame is not DisplayFrame frame)
+            return;
+
+        IReadOnlyList<uint> colors = frame.MapColors(paletteControls.SelectedPalette);
         bitmap ??= new WriteableBitmap(new PixelSize(VideoFrameAssembler.Width, VideoFrameAssembler.Height),
             new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Opaque);
         using (ILockedFramebuffer framebuffer = bitmap.Lock())
@@ -309,7 +322,7 @@ internal sealed class GameWindow : Window
             {
                 var row = new Span<uint>((byte*)framebuffer.Address + y * framebuffer.RowBytes, VideoFrameAssembler.Width);
                 for (int x = 0; x < row.Length; x++)
-                    row[x] = frame.OpaqueArgbPixels[y * VideoFrameAssembler.Width + x];
+                    row[x] = colors[y * VideoFrameAssembler.Width + x];
             }
         }
         display.Source = bitmap;
@@ -357,7 +370,7 @@ internal sealed class GameWindow : Window
     private void PressControllerKey(object? sender, KeyEventArgs args)
     {
         ControllerButtons button = ButtonForKey(args.Key);
-        if (controller is null || button == ControllerButtons.None)
+        if (controller is null || paletteControls.HasKeyboardFocus || button == ControllerButtons.None)
             return;
         if (heldKeys.Add(args.Key))
         {
@@ -393,6 +406,7 @@ internal sealed class GameWindow : Window
         video?.Dispose();
         video = null;
         frameAssembler = null;
+        displayedFrame = null;
         audio?.Dispose();
         audio = null;
         if (OperatingSystem.IsWindows())

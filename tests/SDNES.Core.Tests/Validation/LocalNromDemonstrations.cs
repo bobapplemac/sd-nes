@@ -15,13 +15,15 @@ public sealed class LocalNromDemonstrations
     [TestCategory("ExternalFixtures")]
     [DataRow("Donkey Kong (World) (Rev A).nes", "Donkey Kong (World) (Rev 1).nes",
         "D222DBBA5BD3716BBF62CA91167C6A9D15C60065", NromVariant.Nrom128, NametableMirroring.Horizontal,
-        0xE40B593Bu, 0x053014FFu, 0xF56A5B10u, 0xA21D7C2Eu, 0x6F97C721u)]
+        0xE40B593Bu, 0x053014FFu, 0xF56A5B10u, 0xA21D7C2Eu, 0x6F97C721u,
+        "48B25F4AC922FF4004A4DFC4773D78295CD0BEDC3CC15632CD4830AC79EB97F2")]
     [DataRow("Super Mario Bros. (World).nes", "Super Mario Bros. (World).nes",
         "FACEE9C577A5262DBE33AC4930BB0B58C8C037F7", NromVariant.Nrom256, NametableMirroring.Vertical,
-        0x3337EC46u, 0x393A432Fu, 0x5CF548D3u, 0x867B51ADu, 0xD445F698u)]
+        0x3337EC46u, 0x393A432Fu, 0x5CF548D3u, 0x867B51ADu, 0xD445F698u,
+        "4CED559481F3AA0AFC6EAE883AA9E0FFE4834CDE17196A6D80C25169428248B8")]
     public void EquivalentContainersBootToAnIdenticalNonuniformFrame(
         string legacyFile, string newerFile, string sha1, NromVariant variant, NametableMirroring mirroring,
-        uint legacyFileCrc, uint newerFileCrc, uint prgCrc, uint chrCrc, uint payloadCrc)
+        uint legacyFileCrc, uint newerFileCrc, uint prgCrc, uint chrCrc, uint payloadCrc, string expectedFrameHash)
     {
         string directory = FindLocalFixtureRoot();
         var payload = new FixturePayload(variant == NromVariant.Nrom128 ? 16_384 : 32_768, 8_192,
@@ -44,11 +46,13 @@ public sealed class LocalNromDemonstrations
         Assert.AreEqual(legacyFrame.Frame, newerFrame.Frame);
         Assert.AreEqual(legacyFrame.FirstEdge, newerFrame.FirstEdge);
         Assert.AreEqual(legacyFrame.LastEdge, newerFrame.LastEdge);
+        CollectionAssert.AreEqual(legacyFrame.DigitalPixels.ToArray(), newerFrame.DigitalPixels.ToArray());
         CollectionAssert.AreEqual(legacyFrame.OpaqueArgbPixels.ToArray(), newerFrame.OpaqueArgbPixels.ToArray());
         var pixelBytes = new byte[legacyFrame.OpaqueArgbPixels.Count * sizeof(uint)];
         for (int index = 0; index < legacyFrame.OpaqueArgbPixels.Count; index++)
             BinaryPrimitives.WriteUInt32LittleEndian(pixelBytes.AsSpan(index * sizeof(uint)), legacyFrame.OpaqueArgbPixels[index]);
         string frameHash = Convert.ToHexString(SHA256.HashData(pixelBytes));
+        Assert.AreEqual(expectedFrameHash, frameHash);
         TestContext.WriteLine($"{variant} {mirroring} {sha1} frame {legacyFrame.Frame} " +
             $"edges {legacyFrame.FirstEdge}–{legacyFrame.LastEdge} host ARGB SHA-256 {frameHash}");
     }

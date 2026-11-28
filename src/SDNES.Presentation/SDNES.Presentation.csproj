@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SDNES.Core/SDNES.Core.csproj" />
+    <EmbeddedResource Include="Palettes/*.pal" />
+    <None Update="Palettes/Persune-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

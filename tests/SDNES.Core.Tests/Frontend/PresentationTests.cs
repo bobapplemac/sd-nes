@@ -36,6 +36,19 @@ public sealed class PresentationTests
         Assert.AreEqual(0xFFD1FFD1U, complete.OpaqueArgbPixels[2]);
         Assert.AreEqual(0xFFABD1D1U, complete.OpaqueArgbPixels[^1]);
         Assert.AreEqual(0xFF000000U, NtscDisplayPalette.ToOpaqueArgb(0x2F, 7));
+
+        // Render the retained frame without another video event. Each pixel still has its original emphasis.
+        var imported = new byte[NesRgbPalette.FullPaletteBytes];
+        imported[0x30 * 3] = 0x12;
+        imported[(64 + 0x30) * 3 + 1] = 0x34;
+        imported[(128 + 0x30) * 3 + 2] = 0x56;
+        IReadOnlyList<uint> recolored = complete.MapColors(NesRgbPalette.FromPal(imported));
+        Assert.AreEqual(0xFF120000U, recolored[0]);
+        Assert.AreEqual(0xFF003400U, recolored[1]);
+        Assert.AreEqual(0xFF000056U, recolored[2]);
+        Assert.AreEqual(new DisplayPixel(0x30, 1), complete.DigitalPixels[1]);
+        Assert.AreEqual(0xFFFFD1D1U, complete.OpaqueArgbPixels[1]);
+        Assert.AreSame(complete.OpaqueArgbPixels, complete.MapColors(NesRgbPalette.SdNes));
     }
 
     [TestMethod]

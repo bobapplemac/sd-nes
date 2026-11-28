@@ -40,6 +40,33 @@ public sealed class LogicAnalyzerCaptureTests
     }
 
     [TestMethod]
+    public void HiddenMaskedTriggerWaitsForKnownM2AndSamplesTheSelectedBus()
+    {
+        using NesMachine machine = PowerOn();
+        const string m2 = "Rp2A03G.M2";
+        const string data = "Board.CpuData";
+        using var analyzer = new LogicAnalyzerCapture(machine, [new(data, 7)],
+            recordCapacity: 16, segmentsPerLane: 8, new TraceTrigger(m2, TraceTriggerKind.MaskedEquals, 1, 0));
+
+        machine.StepEdges(23);
+        DigitalWaveform heldDuringReset = analyzer.ReadAvailable().Lanes.Single();
+        Assert.AreEqual(0UL, heldDuringReset.Segments.Single().LastEdge);
+
+        machine.StepEdges(1);
+        DigitalWaveform triggered = analyzer.ReadAvailable().Lanes.Single();
+        Assert.AreEqual(data, triggered.Signal.Id);
+        Assert.AreEqual(7, triggered.Bit);
+        Assert.AreEqual(new WaveformSegment(24, 24, new SignalReading(0, 0, 1, 0)), triggered.Segments[^1]);
+
+        using var csv = new MemoryStream();
+        analyzer.WriteCsv(csv);
+        string[] rows = ReadCsvRows(csv);
+        Assert.HasCount(3, rows);
+        StringAssert.Contains(rows[2], ",24,Board.CpuData,8,0x0,0x0,0xFF,0x0,Trigger,0");
+        Assert.IsFalse(rows.Any(row => row.Contains(m2)));
+    }
+
+    [TestMethod]
     public void AnalyzerSeparatesReaderOverrunsFromHistoryTrimAndKeepsItsLastClosedReadout()
     {
         using NesMachine machine = PowerOn();
@@ -75,6 +102,40 @@ public sealed class LogicAnalyzerCaptureTests
         Assert.HasCount(4, rows);
         CollectionAssert.AreEqual(new[] { "7", "8", "9" }, rows.Skip(1).Select(row => row.Split(',')[9]).ToArray());
         Assert.IsTrue(rows.Skip(1).All(row => row.EndsWith(",Change,7")));
+    }
+
+    [TestMethod]
+    public void ColdRestartPreservesThePreviousAnalyzersFinalHistoryAndSession()
+    {
+        using NesMachine machine = PowerOn();
+        const string masterClock = "Board.MasterClock";
+        using var previousAnalyzer = new LogicAnalyzerCapture(machine, [new(masterClock)],
+            recordCapacity: 16, segmentsPerLane: 16);
+        Guid previousSession = machine.GetState().SessionId;
+        machine.StepEdges(5);
+        machine.PowerOff();
+        machine.PowerOn();
+
+        using var currentAnalyzer = new LogicAnalyzerCapture(machine, [new(masterClock)],
+            recordCapacity: 16, segmentsPerLane: 16);
+        machine.StepEdges(8);
+
+        LogicAnalyzerReadout previous = previousAnalyzer.ReadAvailable();
+        LogicAnalyzerReadout current = currentAnalyzer.ReadAvailable();
+        Assert.IsTrue(previous.Closed);
+        Assert.AreEqual(previousSession, previous.SessionId);
+        Assert.AreEqual(5UL, previous.Lanes.Single().Segments[^1].LastEdge);
+        Assert.IsFalse(current.Closed);
+        Assert.AreEqual(machine.GetState().SessionId, current.SessionId);
+        Assert.AreNotEqual(previous.SessionId, current.SessionId);
+        Assert.AreEqual(8UL, current.Lanes.Single().Segments[^1].LastEdge);
+
+        using var csv = new MemoryStream();
+        previousAnalyzer.WriteCsv(csv);
+        string[] rows = ReadCsvRows(csv);
+        Assert.HasCount(7, rows);
+        Assert.IsTrue(rows.Skip(1).All(row => row.StartsWith($"{previousSession:D},", StringComparison.Ordinal)));
+        StringAssert.Contains(rows[^1], ",5,Board.MasterClock,");
     }
 
     private static string[] ReadCsvRows(MemoryStream csv) =>

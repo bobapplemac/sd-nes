@@ -38,7 +38,7 @@ The standard suite requires only the SDK, test packages and repository-authored 
 
 External fixture runners remain opt-in. For a locally obtained file, record the pinned revision, SHA-256, applicable configuration, execution budget and outcome in the run record. The harness has no download behavior. Keep optional third-party ROMs outside distributed project artifacts unless permission is affirmatively established. A missing local fixture is reported as unavailable. Keep independent directed tests mandatory, and report the external evidence still missing from release claims.
 
-The I15 [canonical board run](../../tests/SDNES.Core.Tests/Hardware/ReferenceBoardTests.cs) used repository-authored NROM-128 PRG/CHR bytes, vertical mirroring, a cold reset and a 2,200,000-master-transition budget. It observed a programmed palette entry in the pixel stream, nonzero pulse output, /NMI assertion and one NMI handler increment before testing warm reset retention. A separate master-edge trace passed all four specified startup alignments. No independent SingleStepTests, Blargg or AccuracyCoin fixture was staged for this run. Their execution remains open for release qualification. Commercial images were not used.
+The I15 [canonical board run](../../tests/SDNES.Core.Tests/Hardware/ReferenceBoardTests.cs) used repository-authored NROM-128 PRG/CHR bytes, vertical mirroring, a cold reset and a 2,200,000-master-transition budget. It observed a programmed palette entry in the pixel stream, nonzero pulse output, /NMI assertion and one NMI handler increment before testing warm reset retention. A separate master-edge trace passed all four specified startup alignments. The I15 run used synthetic fixtures. See the [later optional runs](#optional-fixture-run-results) for independent and commercial results.
 
 | Optional source | Applicability and verdict |
 |---|---|
@@ -107,3 +107,45 @@ VAL-007/011 may use local copies of Donkey Kong and Super Mario Bros. for opt-in
 | Nintendo's Tetris (USA), later expansion | `6D72C53A` | `D16EA396` | `1394F57E` |
 
 P17 uses the [verified cartridge metadata](../Hardware/CartridgeScope.md#verified-local-containers) to verify actual header classification, each chip's contents, and the canonical payload SHA-1. The NROM pairs must normalize to the same board and chip contents regardless of path. The initial loader must report unsupported hardware for both Tetris containers. Later, compare the NES 2.0 configuration with explicit SEROM construction from the legacy payload. The standard suite exercises the same equivalence and error rules with synthetic images.
+
+## Optional fixture run results
+
+The [SingleStepTests runner](../../tests/SDNES.Core.Tests/Validation/SingleStepCpuVectors.cs) matched **360,000 of 360,000 cases** on .NET SDK 10.0.401 in Release. The [manifest](CpuVectorManifest.csv) pins the 36 consumed NES6502 data files to SHA-256 at revision `2f6980a2d95757486c7bee24355c360e40e2a224`. Tests used flat fixture memory and compared every recorded bus cycle and final registers and storage. Stored status excludes the two stack-only bits. The JAM file matched its finite read prefix and steady $FFFF read. This is an ISA-level cross-check. Board interrupts, DMA and peripheral timings have separate tests. The data is MIT-licensed by Thomas Harte and contributors and is stored outside the repository. [Pinned source and procedure](https://github.com/SingleStepTests/65x02/tree/2f6980a2d95757486c7bee24355c360e40e2a224/nes6502) · [License](https://github.com/SingleStepTests/65x02/blob/2f6980a2d95757486c7bee24355c360e40e2a224/LICENSE)
+
+The [local demonstration runner](../../tests/SDNES.Core.Tests/Validation/LocalNromDemonstrations.cs) verified each approved PRG+CHR SHA-1, compared chip data and mirroring, and booted both containers for each NROM title. Both containers gave the same first complete nonuniform frame within 32,000,000 master transitions. The hashes below identify the toolkit-independent display RGB mapping in its packed ARGB form, serialized as little-endian words. They measure equivalence between the two containers. Console fidelity is judged against independent hardware and timing cases. Both Tetris containers returned an unsupported mapper 1 error.
+
+| Fixture | First nonuniform frame | Inclusive edges | Host ARGB SHA-256 |
+|---|---:|---|---|
+| Donkey Kong (World) (Rev 1) | 5 | 2,858,960–3,513,000 | `48B25F4AC922FF4004A4DFC4773D78295CD0BEDC3CC15632CD4830AC79EB97F2` |
+| Super Mario Bros. (World) | 33 | 22,871,568–23,525,608 | `4CED559481F3AA0AFC6EAE883AA9E0FFE4834CDE17196A6D80C25169428248B8` |
+
+Use the following PowerShell commands to separate the standard run from the opt-in runs. Point the environment variables to existing local files. The test process opens them for reading and can report fixture hashes. It creates no fixture copies or screenshots.
+
+```powershell
+dotnet test SD-NES.slnx --filter 'TestCategory!=ExternalFixtures'
+$env:SDNES_SINGLE_STEP_NES_DIR = 'C:/path/to/local/nes6502/v1'
+$env:SDNES_LOCAL_NROM_ROOT = (Resolve-Path roms).Path
+dotnet test SD-NES.slnx -c Release --filter 'TestCategory=ExternalFixtures' --logger 'console;verbosity=detailed'
+```
+
+### AccuracyCoin timing qualification
+
+The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a08d75603` had SHA-256 `76081AEAFA8E0DF857EB7CACE90A826CB562282AABED3B42123D5B8BD9A9D622`. It booted through the normal loader and controller input path at phase offset 0. On-screen returns were read from source-defined physical WRAM offsets, using the fixture's own result interpretation. For a completed result, bit 0 indicates pass, and a failure carries its error number above the bottom two bits. `$03` is the fixture's in-progress marker. [Pinned assembly and result protocol](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm) · [Pinned success variants and error codes](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/README.md)
+
+| Run budget, settled edges | Results at boundary |
+|---|---|
+| 270,019,440, run all from the first menu | Many CPU checks completed. The suite had reached NMI Overlap IRQ, with no result written for that case by the run boundary. |
+| 212,399,440, DMA page | DMA + open bus, DMA + $4015 read, and DMC + OAM DMA returned `$01`. DMA + $4016 read returned `$05`. Implicit DMA Abort returned `$09`, the expected pre-mid-1990 variant. DMC DMA Bus Conflicts and Explicit DMA Abort initially each returned `$0A`, error 2. |
+| 98,859,440, Explicit DMA Abort retest | Returned `$01` after the pending-reload and active DMA paths were corrected. All sixteen measured lengths match the fixture key `04 04 04 04 04 04 03 04 01 01 00 00 00 00 00 00`. Directed board tests separately check a completion discarded by the stopped reader and an abort blocked by a core write. |
+| 92,979,440, DMC DMA Bus Conflicts retest | Returned `$0A`. The isolated case's ordinary controller read established D0 high. A later CPU-facing sample at WRAM $0516 was $00 where the fixture expected $01, while the corresponding ROM-$FF case at $0536 was $E1 as expected. See D32. |
+| 140,814,288, APU page | A required CPU DMA sample at $0216 had known mask $E0 and faulted, with the core PC at $4001. The fixture's APU Register Activation test includes a page-2 OAM DMA while the CPU holds a register-region read. The existing resolution rules qualify ROM/controller overlaps and leave the additional actively driven WRAM collision unresolved. |
+| 163,279,440, Frame Counter IRQ retest | Returned `$01` in the isolated run. |
+| 224,759,440, PPU timing page | Vblank beginning returned `$01`. Vblank end was still `$03`. Remaining cases on that page were unrun. |
+
+The DMA page also returned `$05` for DMA + $2002 read. The run captured the named result range from $0450 through $0498. DMA + $2007 read and write store their results below that range, so those two values remain unverified by this capture.
+
+D31 proposes a qualified digital rule for the WRAM case. AccuracyCoin's test accepts more than one physical outcome for the driven controller bits in OAM page-2 reads and expects the driven WRAM D5 on coincident $4015 access. Mesen 2.1.1 combines controller and external reads without requiring external ROM. Adopt the narrowly qualified low-dominant controller result as a deterministic baseline if approved, with a directed test for driver masks, status D5 and controller clock continuity. The applicable evidence does not establish a universal contention priority. [Mesen 2.1.1 DMA reads](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L420-L482)
+
+D32 covers the ROM case separately. The published fixture checks the data seen by the resumed CPU and does not measure the bit that entered the DMC shifter. Its controller-D0-high result conflicts with the Mesen-style low-dominant baseline when ROM D0 is low. Decide whether the model needs a distinct qualified retention or sample rule after reviewing those two paths. The current behavior follows the approved D11 policy pending that review.
+
+These menu runs cold-booted for 28,589,440 master edges before input. Controller 1 taps were held for 1,470,000 edges and released for 1,470,000 edges between navigation taps. A run-all pass used Start on the initial header. Page runs moved left to the intended page and pressed A. Individual retests also moved down to their named test before pressing A. The test records all used offset 0.

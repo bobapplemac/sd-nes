@@ -25,7 +25,7 @@ The human-readable C# source is a primary deliverable, at least as important as 
 
 ## Status
 
-The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorizes the first implementation packages under the temporary owner delegation. The [implementation backlog](docs/Planning/ImplementationBacklog.md) defines package order and validation. Final acceptance of major hardware source remains with the project owner. The library uses the `SDNES` namespace and builds `SDNES.Core.dll`. [Revision history](docs/Planning/RevisionHistory.md)
+The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated evidence, including two local NROM boot demonstrations. Graphical workbench development and release qualification remain open. Final acceptance of major hardware source remains with the project owner. [Implementation backlog](docs/Planning/ImplementationBacklog.md) · [Owner review queue](docs/Planning/OwnerReview.md)
 
 ## Document conventions
 
@@ -47,6 +47,6 @@ dotnet build SD-NES.slnx
 dotnet test SD-NES.slnx
 ```
 
-The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requires no cartridge image files.
+The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requires no cartridge image files. Optional local runs are skipped when their fixture variables are absent. See the [validation run instructions and results](docs/Validation/ValidationStrategy.md#optional-fixture-run-results).
 
 Run a headless script with `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. See the [CLI command reference](docs/Frontends/FrontendPlan.md#headless-cli).

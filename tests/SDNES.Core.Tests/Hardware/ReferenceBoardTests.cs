@@ -231,6 +231,42 @@ public sealed class ReferenceBoardTests
     }
 
     [TestMethod]
+    public void WarmResetAtTheEndOfAnInstructionWritePreservesTheClosingWramByte()
+    {
+        var board = new Motherboard(CreateProgramCartridge());
+        for (int edge = 0; edge < 600; edge++)
+        {
+            board.StepClockEdge();
+            if (!board.WramChipEnableN.Value && !board.CpuRead.Value && board.Cpu.CpuCyclePhase == 12)
+                break;
+        }
+
+        Assert.AreEqual((ushort)0, board.CpuAddress.Value);
+        Assert.AreEqual(12, board.Cpu.CpuCyclePhase);
+        Assert.IsTrue(board.Reset.ResetN.Value);
+        Assert.IsTrue(board.M2.Value);
+        Assert.IsFalse(board.WramChipEnableN.Value);
+        Assert.AreEqual((byte)0x42, board.CpuData.Value);
+        Assert.AreEqual(byte.MaxValue, board.CpuData.KnownMask);
+        Assert.AreEqual((byte)0, board.Wram.ReadPhysicalByte(0));
+
+        board.Reset.RequestWarmReset();
+        for (int edge = 0; edge < 11; edge++)
+            board.StepClockEdge();
+
+        Assert.AreEqual(23, board.Cpu.CpuCyclePhase);
+        Assert.IsTrue(board.Reset.ResetN.Value);
+        Assert.AreEqual((byte)0, board.Wram.ReadPhysicalByte(0));
+        board.StepClockEdge();
+
+        Assert.AreEqual(0, board.Cpu.CpuCyclePhase);
+        Assert.IsFalse(board.Reset.ResetN.Value);
+        Assert.IsTrue(board.WramChipEnableN.Value);
+        Assert.AreEqual((byte)0x42, board.Wram.ReadPhysicalByte(0));
+        Assert.AreEqual((byte)0, board.Wram.ReadPhysicalByte(1));
+    }
+
+    [TestMethod]
     public void ProgramBootsThroughThePhysicalResetVectorAndProducesColorSoundAndNmi()
     {
         var board = new Motherboard(CreateProgramCartridge());

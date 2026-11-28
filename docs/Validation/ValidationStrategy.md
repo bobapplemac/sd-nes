@@ -63,6 +63,8 @@ These are planned deterministic digital contract cases under VAL-002/003. Use th
 | VAL-SRAM-004 | Assert warm reset at a natural M2 write close, then repeat at a point where reset would force a still-open write idle. The first case commits once. The second discards the unfinished write without a store. Both retain other RAM contents. |
 | VAL-BUS-001 | Seed CPU retention with $E5. Resolve a $50 driver with mask $F0 and a low driver on D6 only. Close a qualified external access. D7, D5 and D4 refresh, D6 retains through unresolved contention, and D3–D0 retain because they were undriven. Release both drivers and expect $55. Repeat the drive and release without an external completion and expect the original $E5. Check the known and conflict masks before release independently of the retained result. |
 
+The [reference board test](../../tests/SDNES.Core.Tests/Hardware/ReferenceBoardTests.cs) runs a real `STA $00` from an authored NROM and requests warm reset while M2 is high. At phase 23 the bus has supplied `$42` and the WRAM byte is still `$00`. The next master transition closes the write, asserts shared reset and leaves physical WRAM `$0000` at `$42` and `$0001` at `$00`. This complements the scripted motherboard case for forced CIRAM cancellation under VAL-SRAM-004. All 280 standard Release cases passed.
+
 ## Release rules
 G0 approves sufficiently complete specifications and concrete validation plans. Implementation test execution and results are evaluated at the corresponding implementation gates. Full reference implementation conformance requires verification of every applicable mandatory requirement. A known violation of a mandatory requirement precludes a claim of full conformance.
 

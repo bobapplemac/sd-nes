@@ -132,6 +132,30 @@ public sealed class AudioProcessingUnitTests
     }
 
     [TestMethod]
+    [DataRow(7, 10, false)]
+    [DataRow(8, 12, true)]
+    [DataRow(0x0555, 0x07FF, true)]
+    [DataRow(0x0556, 0x0801, false)]
+    public void PulseOutputObservesSweepMuteThresholdsEvenWhenSweepIsDisabled(
+        int timerPeriod, int expectedSweepTarget, bool expectNonzeroLevel)
+    {
+        PulseChannel pulse = new(pulseOne: true);
+        pulse.Length.SetEnabled(true);
+        pulse.LatchDutyAndEnvelope(0x1C); // Constant volume $C in the first high duty step.
+        pulse.LatchSweep(0x01); // Positive target, shift one, sweep update disabled.
+        pulse.LatchTimerLow(unchecked((byte)timerPeriod));
+        pulse.LatchTimerHighAndLength((byte)(timerPeriod >> 8));
+        pulse.Length.ApplyLengthRegisterWrites();
+
+        pulse.ClockTimer();
+
+        Assert.IsTrue(pulse.DutyHigh);
+        Assert.AreEqual((byte)10, pulse.Length.Value);
+        Assert.AreEqual(expectedSweepTarget, pulse.SweepTarget);
+        Assert.AreEqual(expectNonzeroLevel ? (byte)12 : (byte)0, pulse.DigitalLevel);
+    }
+
+    [TestMethod]
     public void LengthDecrementConsumesReloadEvenWhenTheNewCountIsZero()
     {
         LengthCounter length = new();
@@ -157,6 +181,26 @@ public sealed class AudioProcessingUnitTests
     }
 
     [TestMethod]
+    public void HalfFrameClocksLengthBeforeApplyingACoincidentHaltWrite()
+    {
+        LengthCounter length = new();
+        length.SetEnabled(true);
+        length.LatchReloadWrite(index: 3);
+        length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)2, length.Value);
+
+        length.LatchHaltWrite(true);
+        length.ClockHalfFrame();
+        length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)1, length.Value);
+        Assert.IsTrue(length.Halted);
+
+        length.ClockHalfFrame();
+        length.ApplyLengthRegisterWrites();
+        Assert.AreEqual((byte)1, length.Value);
+    }
+
+    [TestMethod]
     public void TriangleHoldsItsDacWhenTheLinearGateCloses()
     {
         TriangleChannel triangle = new();
@@ -172,6 +216,34 @@ public sealed class AudioProcessingUnitTests
         triangle.ClockQuarterFrame();
         triangle.ClockTimer();
         Assert.AreEqual((byte)14, triangle.DigitalLevel);
+    }
+
+    [TestMethod]
+    public void TriangleHoldsItsDacUntilLengthReopensAtATimerReload()
+    {
+        TriangleChannel triangle = new();
+        triangle.Length.SetEnabled(true);
+        triangle.LatchLinearControl(1);
+        triangle.LatchTimerLow(1);
+        triangle.LatchTimerHighAndLength(0);
+        triangle.Length.ApplyLengthRegisterWrites();
+        triangle.ClockQuarterFrame();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)14, triangle.DigitalLevel);
+
+        triangle.Length.SetEnabled(false);
+        triangle.ClockTimer();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)1, triangle.LinearCounter);
+        Assert.AreEqual((byte)14, triangle.DigitalLevel);
+
+        triangle.Length.SetEnabled(true);
+        triangle.LatchTimerHighAndLength(0);
+        triangle.Length.ApplyLengthRegisterWrites();
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)14, triangle.DigitalLevel);
+        triangle.ClockTimer();
+        Assert.AreEqual((byte)13, triangle.DigitalLevel);
     }
 
     [TestMethod]

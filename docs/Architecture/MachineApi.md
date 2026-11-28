@@ -40,6 +40,8 @@ Trace stores the boundary convention explicitly. Same-timestamp transient sampli
 
 The bounded readers keep the newest records and report the cumulative number dropped since attachment. Triggered traces include the attachment sample and a fresh sample at the trigger edge. A powered-off or faulted session closes its readers so existing records can be drained. After a fault, selected-signal snapshots retain the last successful edge. New physical reads require an operational board because the failed edge may have already partially changed chip storage.
 
+The manual and paced fault cases inject an undefined CPU read at attempted edge 48. The fault state retains edge 47 and its signal readings. The trace, video and audio readers close without any records from edge 48. A cold power cycle starts a new session at edge 0 and advances past the same edge with fresh hardware. [Lifecycle and fault tests](../../tests/SDNES.Core.Tests/NesMachineTests.cs)
+
 `Board.CpuBusValid` exposes the model's shared qualification from the RP2A03G to U3. It stays low during reset, rises on release, and can remain high while M2 is driven low. Compare it with `Rp2A03G.M2` and `Board.WramChipEnableN` to distinguish a valid address from the selected WRAM window.
 
 Trace DMA with `Board.CpuAddress`, `Rp2A03G.CoreBusAddress` and `Rp2A03G.InternalReadAddress`. These expose the external pins, the pending core address and the address presented to internal read decode. The read decode address is meaningful for read cycles. `Rp2A03G.CoreReadHeld` and the OAM and DMC read/write indicators distinguish DMA cycles and held-core repeats. `Rp2A03G.InternalRetainedData` exposes the CPU-side byte latch independently of the external bus.

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Reflection;
 using SDNES.Cartridges;
 using SDNES.Hardware;
+using SDNES.Observation;
 
 namespace SDNES.Core.Tests;
 
@@ -121,29 +123,85 @@ public sealed class NesMachineTests
     }
 
     [TestMethod]
-    public void UndefinedSettledReadStopsWithTheLastSuccessfulSnapshot()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UndefinedSettledReadStopsWithTheLastSuccessfulSnapshot(bool paced)
     {
         using var machine = new NesMachine();
         machine.InsertCartridge(CreateCartridge());
         machine.PowerOn();
         machine.StepEdges(47);
+        string[] observedSignals = ["Board.CpuData", "Board.CpuAddress", "Board.MasterClock", "Rp2A03G.M2"];
+        MachineSnapshot lastSettled = machine.GetSnapshot(observedSignals);
+        using TraceCapture trace = machine.CreateTraceCapture(observedSignals, 16);
+        using ObservationReader<VideoEvent> video = machine.OpenVideoReader(16);
+        using ObservationReader<AudioEvent> audio = machine.OpenAudioReader(16);
+
         Motherboard board = ReadFixtureBoard(machine);
         ushort expectedAddress = board.CpuAddress.Value;
         DataBusDriver undefinedReadFixture = board.CpuData.ConnectDriver();
         undefinedReadFixture.DriveWithKnownMask(0, byte.MaxValue, 0);
         board.CpuData.Resolve();
-        MachineState faulted = machine.StepEdges(1);
+        MachineState faulted;
+        if (paced)
+        {
+            machine.SetPacing(10_000);
+            machine.Start();
+            Stopwatch elapsed = Stopwatch.StartNew();
+            faulted = machine.GetState();
+            while (faulted.PowerState == MachinePowerState.Running && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(10);
+                faulted = machine.GetState();
+            }
+        }
+        else
+        {
+            faulted = machine.StepEdges(1);
+        }
 
         Assert.AreEqual(47UL, faulted.Edge);
         Assert.AreEqual(MachinePowerState.Faulted, faulted.PowerState);
         Assert.AreEqual(new MachineFault(faulted.SessionId, 48, "CPU read", expectedAddress, 0), faulted.Fault);
+        MachineSnapshot faultSnapshot = machine.GetSnapshot(observedSignals);
+        Assert.AreEqual(faulted, faultSnapshot.State);
+        Assert.AreEqual(lastSettled.Configuration, faultSnapshot.Configuration);
+        CollectionAssert.AreEqual(lastSettled.Signals.ToArray(), faultSnapshot.Signals.ToArray());
+
+        ObservationBatch<TraceRecord> finalTrace = trace.ReadAvailable();
+        Assert.IsTrue(finalTrace.Closed);
+        Assert.AreEqual(0UL, finalTrace.DroppedCount);
+        Assert.HasCount(observedSignals.Length, finalTrace.Records);
+        foreach (TraceRecord record in finalTrace.Records)
+        {
+            Assert.AreEqual(47UL, record.Edge);
+            Assert.AreEqual(TraceRecordKind.Initial, record.Kind);
+            Assert.AreEqual(lastSettled.Signals[record.SignalId], record.Reading);
+        }
+        ObservationBatch<VideoEvent> finalVideo = video.ReadAvailable();
+        Assert.IsTrue(finalVideo.Closed);
+        Assert.HasCount(0, finalVideo.Records);
+        ObservationBatch<AudioEvent> finalAudio = audio.ReadAvailable();
+        Assert.IsTrue(finalAudio.Closed);
+        AudioEvent lastAudio = finalAudio.Records.Single();
+        Assert.AreEqual(47UL, lastAudio.Edge);
+        Assert.AreEqual(lastSettled.State.SessionId, lastAudio.SessionId);
+
         Assert.ThrowsExactly<InvalidOperationException>(() => machine.StepEdges(1));
         Assert.ThrowsExactly<InvalidOperationException>(machine.Start);
         Assert.ThrowsExactly<InvalidOperationException>(() => machine.QueueReset());
+        Assert.ThrowsExactly<InvalidOperationException>(() => machine.InspectPhysicalMemory(MemoryRegion.Wram, 0, 1));
         Assert.AreEqual(faulted, machine.GetState());
         machine.PowerOff();
         machine.PowerOn();
-        Assert.IsNull(machine.GetState().Fault);
+        MachineState restarted = machine.GetState();
+        Assert.IsNull(restarted.Fault);
+        Assert.AreEqual(0UL, restarted.Edge);
+        Assert.AreNotEqual(faulted.SessionId, restarted.SessionId);
+        Assert.IsNull(machine.StepEdges(48).Fault);
+        Assert.HasCount(0, trace.ReadAvailable().Records);
+        Assert.HasCount(0, video.ReadAvailable().Records);
+        Assert.HasCount(0, audio.ReadAvailable().Records);
     }
 
     [TestMethod]

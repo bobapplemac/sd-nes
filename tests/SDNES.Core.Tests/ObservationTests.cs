@@ -316,6 +316,52 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    public void ShortenedFramePublishesItsMarkerOnTheFinalFetchAndItsFirstPixelOneDotLater(int startupOffset)
+    {
+        const int resetHoldEdges = 24;
+        const int masterEdgesPerDot = 8;
+        const int fullFrameDots = 262 * 341;
+        int frameBoundary = resetHoldEdges + startupOffset + (2 * fullFrameDots - 1) * masterEdgesPerDot;
+        using var machine = new NesMachine(ppuStartupOffset: startupOffset);
+        machine.InsertCartridge(ReferenceBoardTests.CreateProgramCartridge());
+        machine.PowerOn();
+        const string ale = "Rp2C02G.ALE";
+        const string memoryReadN = "Rp2C02G.ReadN";
+
+        machine.StepEdges(frameBoundary - masterEdgesPerDot);
+        using ObservationReader<VideoEvent> video = machine.OpenVideoReader(4);
+        MachineSnapshot before = machine.GetSnapshot(ale, memoryReadN);
+        Assert.AreEqual(261, before.State.Scanline);
+        Assert.AreEqual(339, before.State.Dot);
+        Assert.AreEqual(1U, before.Signals[ale].Value);
+
+        machine.StepEdges(masterEdgesPerDot);
+        MachineSnapshot atBoundary = machine.GetSnapshot(ale, memoryReadN);
+        Assert.AreEqual(0, atBoundary.State.Scanline);
+        Assert.AreEqual(0, atBoundary.State.Dot);
+        Assert.AreEqual(0U, atBoundary.Signals[ale].Value);
+        Assert.AreEqual(0U, atBoundary.Signals[memoryReadN].Value);
+        VideoEvent marker = video.ReadAvailable().Records.Single();
+        Assert.AreEqual(VideoEventKind.FrameStart, marker.Kind);
+        Assert.AreEqual((ulong)frameBoundary, marker.Edge);
+        Assert.AreEqual(3UL, marker.Frame);
+
+        machine.StepEdges(masterEdgesPerDot);
+        VideoEvent pixel = video.ReadAvailable().Records.Single();
+        Assert.AreEqual(VideoEventKind.Pixel, pixel.Kind);
+        Assert.AreEqual(marker.SessionId, pixel.SessionId);
+        Assert.AreEqual(marker.Frame, pixel.Frame);
+        Assert.AreEqual(marker.Edge + masterEdgesPerDot, pixel.Edge);
+        Assert.AreEqual(1, pixel.Dot);
+        Assert.AreEqual((byte)0, pixel.X);
+        Assert.AreEqual((byte)0, pixel.Y);
+    }
+
+    [TestMethod]
     public void DigitalAudioAndVideoUseIndependentBoundedStreamsOfSettledEdges()
     {
         using var machine = StartMachine([0xA9, 0x37, 0x8D, 0x11, 0x40, 0x4C, 5, 0x80]);

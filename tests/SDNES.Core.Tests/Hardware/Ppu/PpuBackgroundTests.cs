@@ -6,6 +6,59 @@ namespace SDNES.Tests.Hardware.Ppu;
 public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FinalDummyNametableFetchCompletesAcrossTheFrameBoundary(bool oddFrame)
+    {
+        const ushort thirdNametableEntry = 0x2002;
+        const byte nametableData = 0xA5;
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        WritePpuByte(fixture, thirdNametableEntry, nametableData);
+        fixture.SetVramAddress(0x2000);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(339 - fixture.Ppu.Dot);
+        if (oddFrame)
+            fixture.AdvanceDots(262 * 341);
+
+        Assert.AreEqual(oddFrame, fixture.Ppu.OddFrame);
+        Assert.AreEqual(261, fixture.Ppu.Scanline);
+        Assert.AreEqual(339, fixture.Ppu.Dot);
+        Assert.AreEqual(thirdNametableEntry, fixture.Board.PpuMemoryAddress.Value);
+        Assert.IsTrue(fixture.Board.PpuAle.Value && fixture.Board.PpuReadN.Value);
+        Assert.AreEqual((byte)0x02, fixture.Board.PpuAddressData.Value);
+        ulong addressEdge = fixture.Board.Oscillator.MasterTransition;
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(oddFrame ? 0 : 261, fixture.Ppu.Scanline);
+        Assert.AreEqual(oddFrame ? 0 : 340, fixture.Ppu.Dot);
+        Assert.AreEqual(addressEdge + 8, fixture.Board.Oscillator.MasterTransition);
+        Assert.IsFalse(fixture.Board.PpuAle.Value || fixture.Board.PpuReadN.Value || fixture.Board.CiramChipEnableN.Value);
+        Assert.AreEqual(thirdNametableEntry, fixture.Board.PpuMemoryAddress.Value);
+        Assert.AreEqual(nametableData, fixture.Board.PpuAddressData.Value);
+        Assert.AreEqual(byte.MaxValue, fixture.Board.PpuAddressData.KnownMask);
+
+        if (!oddFrame)
+        {
+            fixture.AdvanceDots(1);
+            Assert.AreEqual(0, fixture.Ppu.Scanline);
+            Assert.AreEqual(0, fixture.Ppu.Dot);
+            Assert.IsFalse(fixture.Board.PpuAle.Value);
+            Assert.IsTrue(fixture.Board.PpuReadN.Value);
+            Assert.AreEqual((byte)0, fixture.Board.PpuAddressData.DrivenMask);
+        }
+
+        Assert.IsNull(fixture.Ppu.PixelAtThisEdge);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(0, fixture.Ppu.Scanline);
+        Assert.AreEqual(1, fixture.Ppu.Dot);
+        Assert.AreEqual(addressEdge + (oddFrame ? 16UL : 24UL), fixture.Board.Oscillator.MasterTransition);
+        Assert.IsTrue(fixture.Board.PpuAle.Value && fixture.Board.PpuReadN.Value);
+        Assert.AreEqual(thirdNametableEntry, fixture.Board.PpuMemoryAddress.Value);
+        Assert.AreEqual((byte)0, fixture.Ppu.PixelAtThisEdge!.Value.X);
+    }
+
+    [TestMethod]
     public void BackgroundFetchesDriveFourAddressesAndFeedTheVisiblePaletteSelector()
     {
         byte[] chr = new byte[8192];

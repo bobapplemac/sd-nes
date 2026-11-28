@@ -31,7 +31,7 @@ SIG-R004,ARC-002/003/004,P07,VAL-002,I03/I04/I08/I09/I10/I14,VAL-CLOCK-001/VAL-B
 PRJ-R015,PRJ-001,P02/P05/P06/P09/P10/P12/P17,VAL-003/004/007/008,I04/I07/I08/I10/I15,VAL-CPU-007/VAL-SRAM-004/VAL-SOC-007/VAL-PPU-004,Provisional implementation evidence recorded
 PRJ-R016,PRJ-001,P14/P17,review/VAL-008,I01/I15/I18,VAL-008/VAL-UI-004,Provisional implementation evidence recorded
 PRJ-R017,PRJ-001,P01/P03,review,I01/I21,VAL-011,Local CLI and desktop publishes contain the project license and exclude fixtures. Desktop notices included. Distribution approval pending
-CART-R001,CART-003/004,P04/P13/P17,VAL-007/011,I09/I15,VAL-CART-001,Provisional implementation evidence recorded
+CART-R001,CART-003/004,P04/P13/P17,VAL-007/011,I09/I15,VAL-CART-001/VAL-008,All four NROM configurations pass physical pin checks and full-board boot and warm reset
 CART-R002,CART-001/003,P13/P17,VAL-002/007,I03/I09,VAL-CART-001/VAL-CART-002/VAL-012,Provisional implementation evidence recorded
 CART-R003,CART-002,P13/P14/P17,VAL-007/008,I09/I16,VAL-CART-002/VAL-API-001,Container and raw construction pin traces match in all four configurations
 CART-R004,CART-002,P13/P14/P17,VAL-007/008,I09/I16,VAL-CART-002/VAL-API-001,Raw geometry and field-specific container error cases pass

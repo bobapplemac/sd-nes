@@ -272,9 +272,14 @@ public sealed class ReferenceBoardTests
     }
 
     [TestMethod]
-    public void ProgramBootsThroughThePhysicalResetVectorAndProducesColorSoundAndNmi()
+    [DataRow(NromVariant.Nrom128, NametableMirroring.Horizontal, 0x12B, 0x52B)]
+    [DataRow(NromVariant.Nrom128, NametableMirroring.Vertical, 0x52B, 0x12B)]
+    [DataRow(NromVariant.Nrom256, NametableMirroring.Horizontal, 0x12B, 0x52B)]
+    [DataRow(NromVariant.Nrom256, NametableMirroring.Vertical, 0x52B, 0x12B)]
+    public void ProgramBootsThroughThePhysicalResetVectorAndProducesColorSoundAndNmi(
+        NromVariant variant, NametableMirroring mirroring, int selectedCiramOffset, int unselectedCiramOffset)
     {
-        var board = new Motherboard(CreateProgramCartridge());
+        var board = new Motherboard(CreateProgramCartridge(variant, mirroring));
         bool observedNmiLow = false;
         bool observedPulse = false;
         bool observedProgrammedColor = false;
@@ -294,6 +299,8 @@ public sealed class ReferenceBoardTests
         Assert.AreEqual((byte)0x30, board.Ppu.ReadPhysicalPalette(0));
         Assert.AreEqual((byte)0x42, board.Wram.ReadPhysicalByte(0));
         Assert.AreEqual((byte)1, board.Wram.ReadPhysicalByte(1));
+        Assert.AreEqual((byte)0x5A, board.Ciram.ReadPhysicalByte(selectedCiramOffset));
+        Assert.AreEqual((byte)0, board.Ciram.ReadPhysicalByte(unselectedCiramOffset));
 
         board.Reset.RequestWarmReset();
         for (int edge = 0; edge < 48; edge++)
@@ -301,6 +308,8 @@ public sealed class ReferenceBoardTests
         Assert.IsTrue(board.Reset.ResetN.Value);
         Assert.AreEqual((byte)0x42, board.Wram.ReadPhysicalByte(0));
         Assert.AreEqual((byte)0x30, board.Ppu.ReadPhysicalPalette(0));
+        Assert.AreEqual((byte)0x5A, board.Ciram.ReadPhysicalByte(selectedCiramOffset));
+        Assert.AreEqual((byte)0, board.Ciram.ReadPhysicalByte(unselectedCiramOffset));
         Assert.IsFalse(board.Ppu.NmiEnabled);
     }
 
@@ -336,9 +345,10 @@ public sealed class ReferenceBoardTests
         Assert.AreEqual((byte)expectedHandlerCount, board.Wram.ReadPhysicalByte(2));
     }
 
-    internal static NromCartridge CreateProgramCartridge()
+    internal static NromCartridge CreateProgramCartridge(
+        NromVariant variant = NromVariant.Nrom128, NametableMirroring mirroring = NametableMirroring.Vertical)
     {
-        byte[] prg = new byte[16384];
+        byte[] prg = new byte[variant == NromVariant.Nrom128 ? 16_384 : 32_768];
         byte[] resetProgram =
         [
             0xA9, 0x42, 0x85, 0x00,             // LDA #$42 / STA $00
@@ -347,19 +357,22 @@ public sealed class ReferenceBoardTests
             0xA9, 0x3F, 0x8D, 0x06, 0x20,       // $2006 high
             0xA9, 0x00, 0x8D, 0x06, 0x20,       // $2006 low
             0xA9, 0x30, 0x8D, 0x07, 0x20,       // $2007 writes backdrop palette
+            0xA9, 0x25, 0x8D, 0x06, 0x20,       // $2006 high
+            0xA9, 0x2B, 0x8D, 0x06, 0x20,       // $2006 low
+            0xA9, 0x5A, 0x8D, 0x07, 0x20,       // $2007 writes nametable address $252B
             0xA9, 0x01, 0x8D, 0x15, 0x40,       // Enable pulse 1
             0xA9, 0xBF, 0x8D, 0x00, 0x40,       // Duty, constant volume, length halt
             0xA9, 0x20, 0x8D, 0x02, 0x40,       // Timer period low
             0xA9, 0x00, 0x8D, 0x03, 0x40,       // Timer high and length reload
             0xA9, 0x80, 0x8D, 0x00, 0x20,       // Enable PPU NMI
             0xA9, 0x08, 0x8D, 0x01, 0x20,       // Enable background
-            0x4C, 0x3B, 0x80                    // JMP to itself
+            0x4C, 0x4A, 0x80                    // JMP to itself
         ];
         resetProgram.CopyTo(prg, 0);
         byte[] nmiHandler = [0xE6, 0x01, 0x40]; // INC $01 / RTI
         nmiHandler.CopyTo(prg, 0x100);
-        prg[0x3FFB] = 0x81;
-        prg[0x3FFD] = 0x80;
-        return NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Vertical, prg, new byte[8192]);
+        prg[^5] = 0x81; // NMI vector high at $FFFB
+        prg[^3] = 0x80; // Reset vector high at $FFFD
+        return NromCartridge.Create(variant, mirroring, prg, new byte[8192]);
     }
 }

@@ -30,7 +30,14 @@ Use `9e0f075` for provisional G0. The Release qualification at `cef5ae5` passed 
 | D34 immediate OAM effects | [Immediate fetch probe](../Validation/ValidationStrategy.md#immediate-oam-copy-during-visible-sprite-fetch) · [Idle OAMADDR evidence](../Validation/ValidationStrategy.md#oamaddr-write-during-sprite-idle) | Recorded as an intentional current limitation. Carry it into qualified release claims. |
 | Owner VAL-012 and release gates | [Source acceptance](../Validation/ValidationStrategy.md#source-review-val-012) · [Detailed review queue](#review-queue) · [Requirements traceability](../Validation/RequirementsTraceability.csv) | Record source acceptance by major component. Review license and packaging evidence, approve the applicable gates and authorize any release with claims supported by the accepted evidence. |
 
-Review [G1 and G2](Roadmap.md#phase-1--foundations) against the tracked board, CPU and cartridge evidence. G3 has the approved timing dispositions and combined regression results. G4 has the initial Windows game window and workbench smoke evidence plus the [local x64 publish](../Validation/ValidationStrategy.md#windows-desktop-publish). Owner source acceptance, D30 confirmation and owner gate decisions remain open.
+| Gate | Evidence for owner review |
+|---|---|
+| [G1](Roadmap.md#phase-1--foundations) | Follow the settled master edge through SRAM write closure and the shared-bus resolution. Review the directed SRAM and reset tests. |
+| [G2](Roadmap.md#phase-2--cpu-and-cartridge) | Follow one CPU bus cycle through the indexed address correction and review the pinned ISA vectors, Blargg interrupt and reset results, and NROM pin checks. |
+| [G3](Roadmap.md#phase-3--complete-hardware) | Review the approved timing dispositions, combined independent fixtures, and the ROM-free boot and warm-reset test for all four NROM configurations. D34 and the exact D43 pre-render transition remain in the qualification record. |
+| [G4](Roadmap.md#phase-4--interfaces-and-release) | Evaluate the Windows game window and workbench. Review local publish contents and qualified release claims. Listening and sustained controller use remain to be checked. |
+
+Owner source acceptance, D30 confirmation and owner gate decisions remain open.
 
 For D30, follow the local image through [game window loading and playback](../../src/SDNES.Desktop/GameWindow.cs), then trace the clock step and shared snapshot in the [workbench](../../src/SDNES.Desktop/WorkbenchWindow.cs). Follow an M2 trigger into the [waveform and CSV export](../../src/SDNES.Desktop/TraceInstrument.cs). Both title screens rendered locally. PCM submissions were observed on Windows. Evaluate physical audio, the keyboard while playing, and whether to retain Avalonia before confirming D30. [Windows smoke results](../Frontends/FrontendPlan.md#graphical-toolkit-owner-decision)
 

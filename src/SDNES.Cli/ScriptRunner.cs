@@ -7,9 +7,9 @@ namespace SDNES.Cli;
 
 internal static class ScriptRunner
 {
-    public static int Run(TextReader script, TextWriter output, string scriptDirectory)
+    public static int Run(TextReader script, TextWriter output, string scriptDirectory, int ppuStartupOffset = 0)
     {
-        using var machine = new NesMachine();
+        using var machine = new NesMachine(ppuStartupOffset);
         TraceCapture? trace = null;
         int lineNumber = 0;
         bool hardwareFaultObserved = false;

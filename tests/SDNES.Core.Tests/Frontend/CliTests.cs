@@ -1,3 +1,4 @@
+using System.Globalization;
 using SDNES.Cli;
 
 namespace SDNES.Core.Tests.Frontend;
@@ -6,7 +7,11 @@ namespace SDNES.Core.Tests.Frontend;
 public sealed class CliTests
 {
     [TestMethod]
-    public void ScriptReplaysExactEdgesAndExportsTriggeredMasksAsUtf8()
+    [DataRow(0, 32)]
+    [DataRow(2, 26)]
+    [DataRow(4, 28)]
+    [DataRow(6, 30)]
+    public void ScriptReplaysExactEdgesAndExportsTriggeredMasksAsUtf8(int ppuStartupOffset, int firstDotStepEdge)
     {
         DirectoryInfo fixture = Directory.CreateTempSubdirectory("sdnes-cli-test-");
         try
@@ -37,20 +42,21 @@ public sealed class CliTests
             Assert.AreEqual(first, second);
             StringAssert.Contains(first, "input=ControllerButtons edge=2 order=0");
             StringAssert.Contains(first, "edge=24 state=Paused");
-            StringAssert.Contains(first, "edge=32 state=Paused");
-            StringAssert.Contains(first, "edge=96 region=Wram offset=0x10 bytes=0000");
+            StringAssert.Contains(first, $"edge={firstDotStepEdge} state=Paused");
+            StringAssert.Contains(first, $"edge={firstDotStepEdge + 64} region=Wram offset=0x10 bytes=0000");
 
             string[] trace = File.ReadAllLines(Path.Combine(fixture.FullName, "first.csv"));
             string[] repeatedTrace = File.ReadAllLines(Path.Combine(fixture.FullName, "second.csv"));
             Assert.AreNotEqual(trace[1].Split(',')[0], repeatedTrace[1].Split(',')[0]);
             CollectionAssert.AreEqual(trace.Select(WithoutSession).ToArray(), repeatedTrace.Select(WithoutSession).ToArray());
             Assert.IsTrue(trace.Any(line => line.Contains(",33,Rp2A03G.M2,1,0x1,0x1,0x1,0x0,Trigger,0")));
+            Assert.IsTrue(trace.Skip(1).All(line => line.Split(',')[5] == ppuStartupOffset.ToString(CultureInfo.InvariantCulture)));
 
             string RunScript(string exportPath)
             {
                 using var script = new StringReader(commands + $"\nexport {exportPath}");
                 using var report = new StringWriter();
-                Assert.AreEqual(0, ScriptRunner.Run(script, report, fixture.FullName));
+                Assert.AreEqual(0, ScriptRunner.Run(script, report, fixture.FullName, ppuStartupOffset));
                 return report.ToString();
             }
         }

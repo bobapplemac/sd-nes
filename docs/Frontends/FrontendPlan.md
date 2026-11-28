@@ -44,6 +44,8 @@ The logic analyzer can project a drained trace batch onto a whole signal or one 
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.
 
+For an alignment experiment, put `--ppu-startup-offset 0|2|4|6` before the script path or `-`. For example, run `dotnet run --project src/SDNES.Cli -- --ppu-startup-offset 6 path/to/script.txt`. The value is the number of master transitions from reset release until the first PPU dot. The standard invocation uses 0. The option selects the existing machine configuration for every power-on in the script. CSV exports identify the selected offset. [Clock and reset contract](../Architecture/ClockEvidence.md#deterministic-startup-and-restart)
+
 | Command | Operation |
 |---|---|
 | `load path`, `eject`, `power-on`, `power-off` | Use the shared cartridge and lifecycle API. |

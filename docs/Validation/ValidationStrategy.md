@@ -236,6 +236,8 @@ The same fixture was replayed through the public machine API with all four PPU s
 | 4 | 223.5 → 225.4 | 224.5 → 226.4 | `$0A` by edge 88,598,464 |
 | 6 | 223.3 → 225.2 | 224.3 → 226.2 | `$0A` by edge 88,598,464 |
 
+The [headless CLI](../Frontends/FrontendPlan.md#headless-cli) reproduced the offset-6 row with `--ppu-startup-offset 6`. Its captures triggered at edges 68,624,400 and 87,924,984, recorded `$0F04` and `$0F05` for the pattern reads, and reported zero drops. The synthetic CLI tests separately verify all four offsets in the CSV metadata and compare repeated scripts at each offset.
+
 The first attempt read attribute `$FF` at `$2FC7` on dot 228, then drove a fresh low address for `$0F04` and read `$00` on dot 230. The second attempt followed the same attribute read with a fresh low address for `$0F05` and also read `$00`. The CPU access advanced `v` on dot 224 in the first attempt and dot 225 in the second, in both cases before /CS closed. The first read buffer changed from `$24` to `$00` at dot 225. The second began with `$00` in the buffer so there was no value transition to time. A candidate with whole-dot strobes at +2 and +4 from the close would place /RD on dot 229 in the first attempt and dot 230 in the second. The first is the renderer's address phase and the second is its data phase. Use both paths to test the candidate's strobe and increment timing before adoption.
 
 The sweep's answer key scores stable samples only. Use the phase marker and that key when qualifying the digital baseline. The unscored samples include analog-dependent feedback and are outside the initial acceptance boundary. [Pinned sweep comparison](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L2946-L2987)

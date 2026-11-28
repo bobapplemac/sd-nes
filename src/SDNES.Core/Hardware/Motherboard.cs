@@ -1,4 +1,5 @@
 using SDNES.Hardware.Cpu;
+using SDNES.Hardware.Ppu;
 using SDNES.Cartridges;
 
 namespace SDNES.Hardware;
@@ -44,15 +45,22 @@ internal sealed class Motherboard
     public Mb8416A Wram { get; }
     public Mb8416A Ciram { get; }
     public Rp2A03G Cpu { get; }
+    public Rp2C02G Ppu { get; }
     public NromBoard? Cartridge { get; }
     public StandardController? Controller1 { get; }
     public StandardController? Controller2 { get; }
 
-    public Motherboard(NromCartridge? cartridge = null, bool controller1Connected = true, bool controller2Connected = true)
+    public Motherboard(
+        NromCartridge? cartridge = null,
+        bool controller1Connected = true,
+        bool controller2Connected = true,
+        int ppuStartupOffset = 0)
     {
         var ground = new Signal();
         Cpu = new Rp2A03G(Oscillator.Clock, Reset.ResetN, NmiN, CartridgeIrqN, CpuAddress,
             CpuData, CpuRead, M2, M2Driven, CpuBusValid, ControllerRead1N, ControllerRead2N, Out0, Out1, Out2);
+        Ppu = new Rp2C02G(Oscillator.Clock, Reset.ResetN, NmiN, CpuAddress, CpuData, CpuRead,
+            PpuCpuChipSelectN, PpuUpperAddress, PpuAddressData, PpuAle, PpuReadN, PpuWriteN, ppuStartupOffset);
         cpuAddressDecoder = new CpuAddressDecoder(
             CpuAddress, M2, M2Driven, CpuBusValid,
             WramChipEnableN, PpuCpuChipSelectN, CartridgeRomSelectN);
@@ -81,27 +89,39 @@ internal sealed class Motherboard
     {
         Oscillator.AdvanceMasterTransition();
         Cpu.ClockCpuOnMasterEdge();
+        Ppu.ClockPpuOnMasterEdge();
         if (Cpu.ExternalTransferCompleted)
             CpuData.RetainCompletedTransfer();
 
         Cpu.DriveCpuBusPins();
+        // /CS can start a PPU register access at the same timestamp as a raster dot.
         SettleCpuMemoryPins();
+        Ppu.AdvanceDot();
+        Ppu.DriveMemoryPins();
+        SettlePpuMemoryPins();
 
         if (Cpu.CpuCycleBoundary)
         {
             AdvanceSharedResetAtCpuBoundary();
-            if (Cpu.SampleResetLine())
+            bool cpuResetChanged = Cpu.SampleResetLine();
+            bool ppuResetChanged = Ppu.SampleResetLine();
+            if (cpuResetChanged || ppuResetChanged)
             {
                 Cpu.DriveCpuBusPins();
                 SettleCpuMemoryPins();
+                Ppu.DriveMemoryPins();
+                SettlePpuMemoryPins();
             }
         }
+
+        Ppu.DriveNmiPin();
     }
 
     public void SettleCpuMemoryPins()
     {
         cpuAddressDecoder.DecodeCpuAddress();
         Wram.EvaluatePins();
+        Ppu.SampleCpuPortPins(Oscillator.MasterTransition);
         Cartridge?.PrgRom.EvaluatePins();
         Controller1?.SampleLoadAndClock();
         Controller2?.SampleLoadAndClock();

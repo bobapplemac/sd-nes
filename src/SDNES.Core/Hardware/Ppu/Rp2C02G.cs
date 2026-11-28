@@ -1,0 +1,188 @@
+namespace SDNES.Hardware.Ppu;
+
+internal sealed partial class Rp2C02G
+{
+    private const int MasterTransitionsPerDot = 8;
+    private const int LastDot = 340;
+    private const int VblankStartLine = 241;
+    private const int PreRenderLine = 261;
+
+    private readonly Signal masterClock;
+    private readonly Signal resetN;
+    private readonly Signal nmiN;
+    private readonly AddressBus16 cpuAddress;
+    private readonly DataBus8 cpuData;
+    private readonly Signal cpuRead;
+    private readonly Signal cpuChipSelectN;
+    private readonly AddressBus16 upperMemoryAddress;
+    private readonly DataBus8 addressDataBus;
+    private readonly Signal ale;
+    private readonly Signal memoryReadN;
+    private readonly Signal memoryWriteN;
+    private readonly DataBusDriver cpuDataDriver;
+    private readonly DataBusDriver addressDataDriver;
+    private readonly int startupPhaseOffset;
+
+    private bool previousMasterClockLevel;
+    private bool previousResetN;
+    private int dotPhase;
+    private int transitionsUntilInitialDot;
+    private bool firstDotBoundary;
+    private bool dotAdvancePending;
+    private bool suppressNextVblankSet;
+
+    public int Scanline { get; private set; }
+    public int Dot { get; private set; }
+    public bool OddFrame { get; private set; }
+    public bool DotBoundary { get; private set; }
+    public bool RegisterWarmupComplete { get; private set; }
+    public bool Vblank { get; private set; }
+    public bool SpriteZeroHit { get; private set; }
+    public bool SpriteOverflow { get; private set; }
+    public bool RenderingEnabled { get; private set; }
+
+    public Rp2C02G(
+        Signal masterClock,
+        Signal resetN,
+        Signal nmiN,
+        AddressBus16 cpuAddress,
+        DataBus8 cpuData,
+        Signal cpuRead,
+        Signal cpuChipSelectN,
+        AddressBus16 upperMemoryAddress,
+        DataBus8 addressDataBus,
+        Signal ale,
+        Signal memoryReadN,
+        Signal memoryWriteN,
+        int startupPhaseOffset)
+    {
+        if (startupPhaseOffset is not (0 or 2 or 4 or 6))
+            throw new ArgumentOutOfRangeException(nameof(startupPhaseOffset));
+
+        this.masterClock = masterClock;
+        this.resetN = resetN;
+        this.nmiN = nmiN;
+        this.cpuAddress = cpuAddress;
+        this.cpuData = cpuData;
+        this.cpuRead = cpuRead;
+        this.cpuChipSelectN = cpuChipSelectN;
+        this.upperMemoryAddress = upperMemoryAddress;
+        this.addressDataBus = addressDataBus;
+        this.ale = ale;
+        this.memoryReadN = memoryReadN;
+        this.memoryWriteN = memoryWriteN;
+        this.startupPhaseOffset = startupPhaseOffset;
+        cpuDataDriver = cpuData.ConnectDriver();
+        addressDataDriver = addressDataBus.ConnectDriver();
+        previousMasterClockLevel = masterClock.Value;
+        previousResetN = resetN.Value;
+    }
+
+    public void ClockPpuOnMasterEdge()
+    {
+        if (masterClock.Value == previousMasterClockLevel)
+            return;
+
+        previousMasterClockLevel = masterClock.Value;
+        DotBoundary = false;
+        firstDotBoundary = false;
+        if (!resetN.Value)
+            return;
+
+        if (transitionsUntilInitialDot > 0)
+        {
+            firstDotBoundary = --transitionsUntilInitialDot == 0;
+            DotBoundary = firstDotBoundary;
+        }
+        else
+        {
+            dotPhase = (dotPhase + 1) % MasterTransitionsPerDot;
+            DotBoundary = dotPhase == 0;
+        }
+
+        dotAdvancePending = DotBoundary;
+        if (dotAdvancePending)
+            SamplePreviousMemoryDataPhase();
+    }
+
+    public void AdvanceDot()
+    {
+        if (!dotAdvancePending)
+            return;
+
+        dotAdvancePending = false;
+        if (!firstDotBoundary)
+            AdvanceRasterPosition();
+        if (Scanline == VblankStartLine && Dot == 1)
+        {
+            if (!suppressNextVblankSet)
+                Vblank = true;
+            suppressNextVblankSet = false;
+        }
+        else if (Scanline == PreRenderLine && Dot == 1)
+        {
+            Vblank = false;
+            SpriteZeroHit = false;
+            SpriteOverflow = false;
+            RegisterWarmupComplete = true;
+        }
+
+        RenderingEnabled = (Mask & 0x18) != 0;
+        AdvanceAddressRegisters();
+        AdvanceMemoryPort();
+    }
+
+    public bool SampleResetLine()
+    {
+        if (resetN.Value == previousResetN)
+            return false;
+
+        previousResetN = resetN.Value;
+        if (resetN.Value)
+        {
+            transitionsUntilInitialDot = startupPhaseOffset;
+            return true;
+        }
+
+        Scanline = 0;
+        Dot = 0;
+        dotPhase = 0;
+        dotAdvancePending = false;
+        OddFrame = false;
+        RegisterWarmupComplete = false;
+        SpriteZeroHit = false;
+        SpriteOverflow = false;
+        RenderingEnabled = false;
+        suppressNextVblankSet = false;
+        ResetPortRegisters();
+        return true;
+    }
+
+    public void DriveNmiPin()
+    {
+        nmiN.Value = !(resetN.Value && Vblank && NmiEnabled);
+    }
+
+    private void AdvanceRasterPosition()
+    {
+        bool shortenPreRenderLine = Scanline == PreRenderLine && Dot == LastDot - 1
+            && OddFrame && RenderingEnabled;
+        if (Dot == LastDot || shortenPreRenderLine)
+        {
+            Dot = 0;
+            if (Scanline == PreRenderLine)
+            {
+                Scanline = 0;
+                OddFrame = !OddFrame;
+            }
+            else
+            {
+                Scanline++;
+            }
+        }
+        else
+        {
+            Dot++;
+        }
+    }
+}

@@ -21,12 +21,20 @@ On 2026-11-28 the owner authorized integration of the approved timing changes an
 
 The tracked branch has the canonical NROM board, portable machine, headless CLI, Windows-first game window and workbench. The local publishes contain the MIT license and exclude fixtures. The full local Release regression passed 362 cases with zero skips and covers the adopted D31–D33 and D35–D43 rules. [CLI publish](../Validation/ValidationStrategy.md#headless-cli-publish) · [Desktop publish](../Validation/ValidationStrategy.md#windows-desktop-publish) · [Combined results](../Validation/ValidationStrategy.md#full-local-release-regression)
 
-Use `9e0f075` for provisional G0. The Release qualification at `cef5ae5` passed 282 standard and five opt-in cases. It matched all 2,560,000 pinned CPU vectors and the two local NROM frame hashes, and rejected both Tetris containers as unsupported mapper 1. The latest loader run passed 290 standard and four opt-in cartridge cases. The earlier `cc089ff` run also passed the eight AccuracyCoin CPU Behavior 2 results and reproduced the 888-record DMA replay. The latest CLI publish reproduced a 16-record decoder trace with zero drops. Each of the 17 charter requirements has a work package, verification ID and current disposition in the traceability matrix. [Fixture results](../Validation/ValidationStrategy.md#optional-fixture-run-results) · [Published replays](../Validation/ValidationStrategy.md#headless-cli-publish) · [Requirements traceability](../Validation/RequirementsTraceability.csv)
+The review build embeds commit `610d3fb`. Its source and tests match the regression at `1da0650`. The provisional G0 assessment is at `9e0f075`. Each of the 17 charter requirements has a work package, verification ID and current disposition. [Requirements traceability](../Validation/RequirementsTraceability.csv)
+
+On the local Windows workspace, launch the review build from the repository root.
+
+```powershell
+& .\artifacts\owner-review-610d3fb\desktop\SDNES.Desktop.exe
+```
+
+Use the existing local cartridges. Run from a paused boot, hold Enter to start each title once the menu is ready, verify sustained controller input and listen for device audio. Pause and step from the workbench while checking that the game window shows the same machine state. If the local build folder is absent, use the [publish command](../../README.md#local-windows-desktop-publish) to rebuild from the candidate source.
 
 | Owner decision | Evidence to review | Remaining work |
 |---|---|---|
 | D30 desktop toolkit | [Game window and audio path](../Frontends/FrontendPlan.md#graphical-toolkit-owner-decision) | Avalonia is provisionally approved. Evaluate the initial Windows experience before confirming the toolkit. |
-| D31–D33, D35–D43 timing | [Approved integration and combined regression](../Validation/ValidationStrategy.md#approved-timing-integration) · [D43 conflicting expectations](../Validation/ValidationStrategy.md#first-sprite-load-after-resuming-rendering) | Integrated with 351 passing Release cases. Review the changed components under VAL-012. The exact D43 pre-render transition remains uncertain. |
+| D31–D33, D35–D43 timing | [Full local regression](../Validation/ValidationStrategy.md#full-local-release-regression) · [D43 conflicting expectations](../Validation/ValidationStrategy.md#first-sprite-load-after-resuming-rendering) | Integrated with 362 passing Release cases. Review the changed components under VAL-012. The exact D43 pre-render transition remains uncertain. |
 | D34 immediate OAM effects | [Immediate fetch probe](../Validation/ValidationStrategy.md#immediate-oam-copy-during-visible-sprite-fetch) · [Idle OAMADDR evidence](../Validation/ValidationStrategy.md#oamaddr-write-during-sprite-idle) | Recorded as an intentional current limitation. Carry it into qualified release claims. |
 | Owner VAL-012 and release gates | [Source acceptance](../Validation/ValidationStrategy.md#source-review-val-012) · [Detailed review queue](#review-queue) · [Requirements traceability](../Validation/RequirementsTraceability.csv) | Record source acceptance by major component. Review license and packaging evidence, approve the applicable gates and authorize any release with claims supported by the accepted evidence. |
 

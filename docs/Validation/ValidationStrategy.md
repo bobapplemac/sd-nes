@@ -155,6 +155,8 @@ The framework-dependent Windows x64 publish built under .NET SDK 10.0.401 and la
 
 The current publish supports owner evaluation of the Windows frontend. Audibility and sustained keyboard gameplay remain for owner evaluation, and other desktop platforms remain unqualified. D34, the precise pre-render boundary under D43, component VAL-012 acceptance and milestone approvals remain in the release review. The solution restore on 2026-11-28 reported no direct or transitive NuGet advisories with `NuGetAuditMode=all`. [Publish command](../../README.md#local-windows-desktop-publish) · [Windows smoke](../Frontends/FrontendPlan.md#windows-workbench) · [Runtime notices](../../src/SDNES.Desktop/THIRD-PARTY-NOTICES.txt) · [Avalonia build service](https://github.com/AvaloniaUI/Avalonia.BuildServices)
 
+The local owner evaluation builds are in `artifacts/owner-review-610d3fb/`. Both entry assemblies embed `610d3fbe524c81af0da29f48b5b2bc62533343ea`. The source and tests match the 362-case regression at `1da0650`. The 48 desktop files and nine CLI files passed the local `SHA256SUMS` inventory check. Both builds include the project MIT license and exclude ROMs and tests. The desktop build also includes the required dependency notices. The CLI ran the authored decoder replay twice and reproduced the 16 trace records with zero drops and `$42` at physical WRAM `$0002` by edge 600. [Owner evaluation](../Planning/OwnerReview.md#release-review)
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.

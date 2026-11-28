@@ -270,6 +270,8 @@ A second isolated build kept the board independent of the CPU phase for PPUCTRL 
 
 The AccuracyCoin rows above used the first experimental build. The second build also ran **NMI disabled at Vblank** at offsets 0, 2, 4 and 6. At 245,339,440 edges every run returned `$01` at `$0456` and `00 00 00 00 01 01 01` at `$0050–$0056`. The sparse pin traces contained 675, 677, 675 and 675 records respectively, with zero drops.
 
+The second isolated build also passed Blargg's two vectoring fixtures at offset 0. NMI during BRK wrote final `$00` at edge 75,793,524, and NMI during IRQ wrote `$00` at edge 90,088,116. The author signatures were present, the status captures reported zero drops, and both final edges matched the tracked baseline. These regression runs cover ordinary NMI vector selection with the proposed earlier pin sample. [Pinned fixtures and baseline](#blargg-cpu-interrupt-qualification)
+
 #### Rendering consumers of PPUCTRL
 
 Eight more directed cases passed in the chip-owned experiment. The Release suite then passed 224 tests with five optional skips. The full-board cases ran a synthetic `STA $2000` on visible scanline 0 and observed drive at CPU phase 12, while the PPU was selected. The raster operation occurred before `/CS` released at phase 0. The PPU-only cases drove the same selected write and followed the result through the physical memory signals.

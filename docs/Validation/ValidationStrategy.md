@@ -100,6 +100,10 @@ The local branch `codex/sd-nes-current-timing-review` records the merge of `0c1e
 
 The complete Advanced Background page also passed on `53ea205` at startup offsets 0, 2, 4 and 6. Each replay returned `$01` for all five cases at edge 230,939,440, matching the earlier combined candidate. This includes Stale BG Shift Registers, which uses sprite-zero timing. The independent page leaves the exact first pre-render Y-load boundary under D43 unresolved.
 
+### Approved timing integration
+
+The tracked Release build at `c899100` passed 334 standard cases and 351 combined cases with all optional roots supplied. The combined run included all 2,560,000 pinned CPU vectors, the local NROM demonstrations and Tetris rejection checks, the pinned AccuracyCoin CPU, APU and DMA pages, all four alignments of Advanced Background and Advanced Sprite, and the isolated Frozen OAM2 Increment case at offset 6. D34 remains an intentional limitation. D43 retains the exact first pre-render Y-load boundary as an uncertainty. Local results are in `artifacts/timing-integration-validation/approved-timing-combined.trx`. [Owner dispositions](../Planning/Decisions.md) · [Conflicting D43 results](#first-sprite-load-after-resuming-rendering)
+
 ### Headless CLI publish
 
 The [local CLI publish](../../README.md#local-cli-publish) was verified on Windows using SDK 10.0.401. The output contained the CLI and portable core assemblies, their symbols, CLI runtime metadata and the MIT license. The dependency manifest listed only the two SD-NES assemblies and the runtime metadata selected `Microsoft.NETCore.App` 10.0. A smoke test ran from outside the checkout with an independently located synthetic NROM-128 script. Both runs stored `$42` at physical WRAM $0002 by edge 600 and exported 73 matching trace records with zero drops after excluding each session identifier. The publish tree contained no ROM, test, or fixture files. This verifies the headless path on the tested host. Graphical packaging, distribution approval, and full conformance remain open.

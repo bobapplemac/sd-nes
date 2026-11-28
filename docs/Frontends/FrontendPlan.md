@@ -1,7 +1,7 @@
 # UI-001 — Frontend contracts and instrument plan
 Revision 0.3 follow-up | Initial frontend contracts
 
-All frontends consume a shared library instance; none simulates hardware independently. The library owns clock/execution and supports control requests from multiple views. A UI may be closed or attached without changing simulation state except explicit user input. Initial scope is in-process; remote transport and physical front panels are future possibilities. Select toolkit later, preferably cross-platform if practical.
+All frontends consume a shared library instance; none simulates hardware independently. The library owns clock/execution and supports control requests from multiple views. An instrument may be closed or attached without changing simulation state except explicit user input. Initial scope is in-process. Remote transport and physical front panels are future possibilities.
 
 | ID | Module | Capabilities / acceptance |
 |---|---|---|
@@ -28,9 +28,11 @@ PRJ-R008/009 and API-R006–009 govern the initial views and their tests. Toolki
 
 ## Graphical toolkit owner decision
 
-D15 reserves owner selection before graphical implementation. I19 recommends **Avalonia Desktop** for the game view and in-process workbench. It gives C# and XAML control composition with documented desktop support on Windows, macOS and Linux. Develop and qualify on Windows first, then verify other platforms before making platform-specific support claims. Avalonia's native display dependencies and the device PCM backend need build, runtime and license checks before distribution. No package is pinned until the owner selects the toolkit. [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia license](https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md)
+D30 provisionally selects **Avalonia Desktop**. The game window builds controls directly in C# and uses the portable machine and presentation APIs. Platform packages are scoped to `SDNES.Desktop`. Windows is the first qualification target. The owner will evaluate the game window before confirming the toolkit, and other platforms need separate qualification. The desktop project pins Avalonia Desktop and Fluent 12.1.6 and uses NAudio.WinMM 2.2.1 for Windows PCM output. Distribution and transitive license notices belong to I21. [Avalonia Desktop](https://www.nuget.org/packages/Avalonia.Desktop/12.1.6) · [Fluent theme](https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.1.6) · [NAudio.WinMM](https://www.nuget.org/packages/NAudio.WinMM/2.2.1)
 
-WPF is the practical Windows-specific option if the owner prefers an SDK-included desktop UI and a narrower graphical target. The installed .NET 10 environment has its targeting pack. Either option uses the existing portable machine and observation API. [WPF platform and controls](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview)
+The game window loads a local file through the common NROM loader, powers on paused and opens fresh presentation readers and controller input for the new session. It displays complete frames with nearest-neighbor scaling. Run, pause, warm reset and the three boundary steps call the machine API directly. Losing focus releases held controller keys. The Windows audio backend consumes 48 kHz mono PCM, applies host-only DC blocking and gain, and bounds queued samples. A pause or PCM discontinuity clears the device queue. A slow simulation can leave device intervals silent. [Game window](../../src/SDNES.Desktop/GameWindow.cs) · [Windows audio output](../../src/SDNES.Desktop/WindowsAudioOutput.cs)
+
+A Windows smoke run loaded both optional NES 2.0 NROM titles through the native picker. Both title screens rendered. Step Edge advanced the paused machine from edge 0 to edge 1. Super Mario Bros. opened the Windows audio device and submitted PCM during execution. Physical speaker output remains for a listening check. The portable input cases verify admitted button edges and serial reads.
 
 ### Portable presentation
 

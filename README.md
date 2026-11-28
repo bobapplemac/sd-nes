@@ -51,6 +51,10 @@ The standard suite uses MSTest 4.1.0 and Microsoft.NET.Test.Sdk 18.0.1. It requi
 
 Run a headless script with `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. See the [CLI command reference](docs/Frontends/FrontendPlan.md#headless-cli).
 
+Open the graphical game window on Windows with `dotnet run -c Release --project src/SDNES.Desktop`. Choose **Load cartridge…** and select a local NROM iNES or NES 2.0 image. The machine powers on paused. Use **Run** or the individual step controls. To load an image at startup, append `-- "path/to/game.nes"`.
+
+Player 1 uses the arrow keys, **Z** for A, **X** for B, **Enter** for Start, and **Right Shift** for Select. The desktop build uses Windows audio. Playback reflects the pace of the simulation and can be intermittent when simulation runs below the original console rate. Commercial images are optional local files.
+
 ## Local CLI publish
 
 Create a framework-dependent CLI build and include the project's MIT license. The destination machine needs the .NET 10 runtime.

@@ -1,0 +1,385 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using SDNES.Cartridges;
+using SDNES.Observation;
+using SDNES.Presentation;
+
+namespace SDNES.Desktop;
+
+internal sealed class GameWindow : Window
+{
+    private readonly NesMachine machine = new();
+    private readonly Image display = new() { Stretch = Stretch.Uniform };
+    private readonly TextBlock cartridgeLabel = new() { Text = "No cartridge loaded" };
+    private readonly TextBlock machineStatus = new();
+    private readonly TextBlock audioStatus = new() { Text = "Audio off" };
+    private readonly TextBlock controllerStatus = new() { Text = "Player 1 · No buttons held" };
+    private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly HashSet<Key> heldKeys = [];
+    private readonly Button load = new() { Content = "Load cartridge…" };
+    private readonly Button power;
+    private readonly Button run;
+    private readonly Button reset;
+    private readonly Button stepEdge;
+    private readonly Button stepCpu;
+    private readonly Button stepDot;
+    private WriteableBitmap? bitmap;
+    private ObservationReader<VideoEvent>? video;
+    private VideoFrameAssembler? frameAssembler;
+    private NtscAudioPlayback? audio;
+    private WindowsAudioOutput? windowsAudio;
+    private GameControllerInput? controller;
+    private long submittedAudioSamples;
+    private bool closed;
+
+    public GameWindow(string? initialImage)
+    {
+        Title = "SD-NES";
+        Width = 820;
+        Height = 730;
+        MinWidth = 560;
+        MinHeight = 490;
+
+        power = MakeButton("Power on", TogglePower);
+        run = MakeButton("Run", ToggleRun);
+        reset = MakeButton("Reset", () => machine.QueueReset());
+        stepEdge = MakeButton("Step edge", () => machine.StepEdges(1));
+        stepCpu = MakeButton("Step CPU", () => machine.StepCpuCycle());
+        stepDot = MakeButton("Step PPU", () => machine.StepPpuDot());
+        load.Click += PickCartridge;
+
+        var speed = new ComboBox { ItemsSource = new[] { "Uncapped", "1M edges/s", "1,000 edges/s", "1 edge/s" }, SelectedIndex = 0 };
+        speed.SelectionChanged += (_, _) => ApplyControl(() => machine.SetPacing(speed.SelectedIndex switch
+        {
+            1 => 1_000_000, 2 => 1_000, 3 => 1, _ => null
+        }));
+        var toolbar = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        foreach (Control control in new Control[] { load, power, run, reset, stepEdge, stepCpu, stepDot, speed })
+            toolbar.Children.Add(control);
+
+        RenderOptions.SetBitmapInterpolationMode(display, BitmapInterpolationMode.None);
+        var page = new DockPanel { Margin = new Thickness(16) };
+        var header = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
+        header.Children.Add(cartridgeLabel);
+        header.Children.Add(toolbar);
+        DockPanel.SetDock(header, Dock.Top);
+        page.Children.Add(header);
+
+        var footer = new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
+        footer.Children.Add(machineStatus);
+        footer.Children.Add(new TextBlock { Text = "Player 1 · Arrows: move   Z: A   X: B   Enter: Start   Right Shift: Select", TextWrapping = TextWrapping.Wrap });
+        footer.Children.Add(controllerStatus);
+        footer.Children.Add(audioStatus);
+        footer.Children.Add(message);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        page.Children.Add(footer);
+        page.Children.Add(new Border { Background = Brushes.Black, Child = display });
+        Content = page;
+
+        AddHandler(KeyDownEvent, PressControllerKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, ReleaseControllerKey, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => ReleaseController();
+        Opened += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(initialImage))
+                ApplyControl(() =>
+                {
+                    using FileStream stream = File.OpenRead(initialImage);
+                    LoadCartridge(stream, Path.GetFileName(initialImage));
+                });
+            refresh.Start();
+        };
+        refresh.Tick += (_, _) => RefreshPresentation();
+        Closed += (_, _) =>
+        {
+            closed = true;
+            refresh.Stop();
+            ClosePresentation();
+            machine.Dispose();
+        };
+        ShowMachineState(machine.GetControlSnapshot());
+    }
+
+    private Button MakeButton(string label, Action action)
+    {
+        var button = new Button { Content = label };
+        button.Click += (_, _) => ApplyControl(action);
+        return button;
+    }
+
+    private async void PickCartridge(object? sender, RoutedEventArgs args)
+    {
+        load.IsEnabled = false;
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Load a local NROM cartridge",
+                FileTypeFilter = [new FilePickerFileType("NES cartridge") { Patterns = ["*.nes"] }]
+            });
+            if (closed || files.Count == 0)
+                return;
+
+            using IStorageFile file = files[0];
+            await using Stream stream = await file.OpenReadAsync();
+            if (!closed)
+                LoadCartridge(stream, file.Name);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        {
+            message.Text = exception.Message;
+        }
+        finally
+        {
+            load.IsEnabled = true;
+            if (!closed)
+                ShowMachineState(machine.GetControlSnapshot());
+        }
+    }
+
+    private void LoadCartridge(Stream stream, string name)
+    {
+        NromCartridge cartridge = CartridgeImageLoader.Load(stream);
+        machine.PowerOff();
+        ClosePresentation();
+        machine.InsertCartridge(cartridge);
+        cartridgeLabel.Text = $"{name} · {cartridge.Variant} · {cartridge.Mirroring} mirroring";
+        message.Text = "";
+        PowerOn();
+    }
+
+    private void TogglePower()
+    {
+        if (machine.GetState().PowerState == MachinePowerState.Off)
+            PowerOn();
+        else
+        {
+            machine.PowerOff();
+            ClosePresentation();
+        }
+    }
+
+    private void PowerOn()
+    {
+        machine.PowerOn();
+        frameAssembler = new VideoFrameAssembler();
+        video = machine.OpenVideoReader((VideoFrameAssembler.Width * VideoFrameAssembler.Height + 1) * 3);
+        audio = new NtscAudioPlayback(machine, capacity: 4096);
+        controller = new GameControllerInput(machine, 1);
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                windowsAudio = new WindowsAudioOutput();
+                audioStatus.Text = "Windows audio ready";
+            }
+            catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
+            {
+                audioStatus.Text = $"Audio device unavailable. {exception.Message}";
+            }
+        }
+        else
+            audioStatus.Text = "Device audio is available on Windows in this build.";
+    }
+
+    private void ToggleRun()
+    {
+        if (machine.GetState().PowerState == MachinePowerState.Running)
+        {
+            machine.Pause();
+            ClearDeviceAudio();
+        }
+        else
+            machine.Start();
+    }
+
+    private void RefreshPresentation()
+    {
+        MachineControlSnapshot snapshot = machine.GetControlSnapshot();
+        if (video is not null && frameAssembler is not null)
+        {
+            IReadOnlyList<DisplayFrame> frames = frameAssembler.AcceptVideoBatch(video.ReadAvailable());
+            if (frames.Count != 0)
+                ShowFrame(frames[^1]);
+        }
+
+        if (audio is not null)
+        {
+            AudioPlaybackBatch pcm = audio.ReadAvailable();
+            if (OperatingSystem.IsWindows() && windowsAudio is not null)
+            {
+                if (pcm.Discontinuity)
+                    ClearDeviceAudio();
+                if (snapshot.State.PowerState == MachinePowerState.Running && pcm.Samples.Count != 0)
+                {
+                    try
+                    {
+                        windowsAudio?.Play(pcm.Samples);
+                        if (windowsAudio is not null)
+                        {
+                            submittedAudioSamples += pcm.Samples.Count;
+                            audioStatus.Text = $"Windows audio · {submittedAudioSamples:N0} PCM samples submitted";
+                        }
+                    }
+                    catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
+                    {
+                        ReportAudioFailure(exception);
+                    }
+                }
+            }
+        }
+
+        ShowMachineState(snapshot);
+    }
+
+    private unsafe void ShowFrame(DisplayFrame frame)
+    {
+        bitmap ??= new WriteableBitmap(new PixelSize(VideoFrameAssembler.Width, VideoFrameAssembler.Height),
+            new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Opaque);
+        using (ILockedFramebuffer framebuffer = bitmap.Lock())
+        {
+            for (int y = 0; y < VideoFrameAssembler.Height; y++)
+            {
+                var row = new Span<uint>((byte*)framebuffer.Address + y * framebuffer.RowBytes, VideoFrameAssembler.Width);
+                for (int x = 0; x < row.Length; x++)
+                    row[x] = frame.OpaqueArgbPixels[y * VideoFrameAssembler.Width + x];
+            }
+        }
+        display.Source = bitmap;
+        display.InvalidateVisual();
+    }
+
+    private void ShowMachineState(MachineControlSnapshot snapshot)
+    {
+        MachineState state = snapshot.State;
+        bool paused = state.PowerState == MachinePowerState.Paused;
+        bool running = state.PowerState == MachinePowerState.Running;
+        power.IsEnabled = snapshot.CartridgeInserted;
+        power.Content = state.PowerState == MachinePowerState.Off ? "Power on" : "Power off";
+        run.IsEnabled = paused || running;
+        run.Content = running ? "Pause" : "Run";
+        reset.IsEnabled = paused || running;
+        stepEdge.IsEnabled = stepCpu.IsEnabled = stepDot.IsEnabled = paused;
+        machineStatus.Text = state.Fault is MachineFault fault
+            ? $"Fault at edge {fault.AttemptedEdge:N0} · {fault.Access} · address {fault.Address:X4} · known mask {fault.KnownMask:X2}"
+            : $"{state.PowerState} · Edge {state.Edge:N0} · CPU phase {state.CpuCyclePhase} · PPU {state.Scanline}:{state.Dot}"
+                + (state.ResetAsserted ? " · Reset asserted" : "");
+    }
+
+    private void ApplyControl(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
+            or UnauthorizedAccessException or InvalidOperationException)
+        {
+            message.Text = exception.Message;
+        }
+        ShowMachineState(machine.GetControlSnapshot());
+    }
+
+    private void PressControllerKey(object? sender, KeyEventArgs args)
+    {
+        ControllerButtons button = ButtonForKey(args.Key);
+        if (controller is null || button == ControllerButtons.None)
+            return;
+        if (heldKeys.Add(args.Key))
+        {
+            ApplyControl(() => controller.SetButton(button, pressed: true));
+            ShowHeldButtons();
+        }
+        args.Handled = true;
+    }
+
+    private void ReleaseControllerKey(object? sender, KeyEventArgs args)
+    {
+        if (controller is not null && heldKeys.Remove(args.Key))
+        {
+            ApplyControl(() => controller.SetButton(ButtonForKey(args.Key), pressed: false));
+            ShowHeldButtons();
+            args.Handled = true;
+        }
+    }
+
+    private void ReleaseController()
+    {
+        if (!closed && controller is not null && heldKeys.Count != 0)
+        {
+            heldKeys.Clear();
+            ApplyControl(() => controller.ReleaseAll());
+            ShowHeldButtons();
+        }
+    }
+
+    private void ClosePresentation()
+    {
+        heldKeys.Clear();
+        ShowHeldButtons();
+        controller = null;
+        video?.Dispose();
+        video = null;
+        frameAssembler = null;
+        audio?.Dispose();
+        audio = null;
+        if (OperatingSystem.IsWindows())
+            windowsAudio?.Dispose();
+        windowsAudio = null;
+        submittedAudioSamples = 0;
+        audioStatus.Text = "Audio off";
+        display.Source = null;
+        bitmap?.Dispose();
+        bitmap = null;
+    }
+
+    private void ShowHeldButtons()
+    {
+        controllerStatus.Text = heldKeys.Count == 0
+            ? "Player 1 · No buttons held"
+            : $"Player 1 · {string.Join(", ", heldKeys.Select(ButtonForKey))}";
+    }
+
+    private void ClearDeviceAudio()
+    {
+        if (OperatingSystem.IsWindows() && windowsAudio is not null)
+        {
+            try { windowsAudio.Clear(); }
+            catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
+            {
+                ReportAudioFailure(exception);
+            }
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void ReportAudioFailure(Exception exception)
+    {
+        WindowsAudioOutput? failedOutput = windowsAudio;
+        windowsAudio = null;
+        audioStatus.Text = $"Audio device stopped. {exception.Message}";
+        failedOutput?.Dispose();
+    }
+
+    private static ControllerButtons ButtonForKey(Key key) => key switch
+    {
+        Key.Up => ControllerButtons.Up,
+        Key.Down => ControllerButtons.Down,
+        Key.Left => ControllerButtons.Left,
+        Key.Right => ControllerButtons.Right,
+        Key.Z => ControllerButtons.A,
+        Key.X => ControllerButtons.B,
+        Key.Enter => ControllerButtons.Start,
+        Key.RightShift => ControllerButtons.Select,
+        _ => ControllerButtons.None
+    };
+}

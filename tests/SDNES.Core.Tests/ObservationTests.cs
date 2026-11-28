@@ -97,6 +97,30 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void DmcTimerTraceDistinguishesTheProgrammedRateFromTheLiveDivider()
+    {
+        using var machine = StartMachine([0xA9, 0x0F, 0x8D, 0x10, 0x40, 0x4C, 0x05, 0x80]);
+        const string reloadPeriod = "Apu.DmcReloadPeriodCpuCycles";
+        const string timerRemaining = "Apu.DmcTimerCyclesRemaining";
+        const string bitsRemaining = "Apu.DmcBitsRemaining";
+        using var trace = machine.CreateTraceCapture([reloadPeriod, timerRemaining, bitsRemaining], 512);
+        machine.StepEdges(11_000);
+
+        ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord rateWrite = batch.Records.Single(record => record.SignalId == reloadPeriod && record.Kind == TraceRecordKind.Change);
+        Assert.AreEqual(54U, rateWrite.Reading.Value);
+        TraceRecord dividerOnWrite = batch.Records.Single(record => record.SignalId == timerRemaining && record.Edge == rateWrite.Edge);
+        Assert.IsGreaterThan(54U, dividerOnWrite.Reading.Value);
+
+        TraceRecord bitClock = batch.Records.First(record => record.SignalId == bitsRemaining && record.Kind == TraceRecordKind.Change);
+        Assert.AreEqual(7U, bitClock.Reading.Value);
+        Assert.IsGreaterThan(rateWrite.Edge, bitClock.Edge);
+        TraceRecord dividerOnReload = batch.Records.Single(record => record.SignalId == timerRemaining && record.Edge == bitClock.Edge);
+        Assert.AreEqual(54U, dividerOnReload.Reading.Value);
+    }
+
+    [TestMethod]
     public void DigitalAudioAndVideoUseIndependentBoundedStreamsOfSettledEdges()
     {
         using var machine = StartMachine([0xA9, 0x37, 0x8D, 0x11, 0x40, 0x4C, 5, 0x80]);

@@ -41,6 +41,8 @@ The bounded readers keep the newest records and report the cumulative number dro
 
 Trace DMA with `Board.CpuAddress`, `Rp2A03G.CoreBusAddress` and `Rp2A03G.InternalReadAddress`. These expose the external pins, the pending core address and the address presented to internal read decode. The read decode address is meaningful for read cycles. `Rp2A03G.CoreReadHeld` and the OAM and DMC read/write indicators distinguish DMA cycles and held-core repeats. `Rp2A03G.InternalRetainedData` exposes the CPU-side byte latch independently of the external bus.
 
+Trace the DMC timer with `Apu.DmcReloadPeriodCpuCycles`, `Apu.DmcTimerCyclesRemaining` and `Apu.DmcBitsRemaining`. The first value follows the programmed $4010 rate. The second and third show the live divider and where the output unit is in its eight-bit sequence. They are read-only views of APU state and use the same settled edge indices as the bus observations.
+
 ## Acceptance
 
 - **VAL-API-001** powers on and traces reset release, runs two identical schedules via synchronous and paced paths, compares settled states, tests same-edge input order and rejects late or invalid commands. Inserting while powered fails without altering the cartridge. Faults leave a readable successful snapshot and require a new session.

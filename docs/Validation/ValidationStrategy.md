@@ -147,12 +147,18 @@ The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a0
 | 187,099,440, Delta Modulation Channel | Returned `$01` at physical WRAM $046A. |
 | 127,099,440, DMC Reload Timing | Returned `$06` at physical WRAM $0497. Error 1 means the six-pair open-bus comparison failed. |
 | 130,039,440, DMC Playback Rate | Returned `$01` at physical WRAM $0498. |
+| 97,399,440, APU Length Counter | Returned `$01` at physical WRAM $0465. |
+| 100,339,440, APU Length Table | Returned `$01` at physical WRAM $0466. |
+| 92,979,440, Controller Strobing | Returned `$01` at physical WRAM $045F. |
+| 95,919,440, Controller Clocking | Returned `$05` at physical WRAM $047A, a passing variant. |
 | 224,759,440, PPU timing page | Vblank beginning returned `$01`. Vblank end was still `$03`. Remaining cases on that page were unrun. |
 | 310,639,440, Vblank end retest | Returned `$01` in the isolated run. The seven sampled flags matched `01 01 01 01 00 00 00`. |
 
 The four- and five-step cases observe pulse length through timed $4015 reads. The [directed APU tests](../../tests/SDNES.Core.Tests/Hardware/Apu/AudioProcessingUnitTests.cs) also check the triangle linear and length counters immediately before and at every scheduled quarter-frame clock, through wrap and into the next sequence. They exercise the two frame modes independently of external bus overlap.
 
 DMC Reload Timing writes $4010 at six consecutive CPU offsets around the timer reload and uses two $4000 reads in each iteration to distinguish the fast and slow DMA windows. The pinned fixture's hardware key is `40 00 | 40 00 | 40 00 | 40 00 | 00 40 | 00 40`. At edge 92,099,440, physical WRAM $0500–$050B held `40 00 | 40 00 | 40 00 | 00 40 | 00 40 | 00 40`. Only the fourth pair differs. The fixture labels this the coincident-write case and expects the new rate. That difference narrows follow-up to the reload boundary. It leaves the relative phase of the timer, the register latch and the subsequent DMA halt to be distinguished by a directed trace. The playback-rate and basic channel passes remain independent of this case. [Pinned assembly and key](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L8886-L8998)
+
+An I17 capture distinguished the write cycle from the register latch. For the third pair, the rate latch and divider reload both occur on edge 76,576,584 and the divider takes 428. For the fourth pair, the divider takes 54 and the bit count drops from 2 to 1 at edge 76,636,008, when the CPU starts driving the $4010 write address. The qualified write latches the 428-cycle period on edge 76,636,032, one CPU cycle later. The trace had 126,578 records and zero drops. This shows that the rate is being sampled too early for that interval in SD-NES. It does not locate the physical divider and latch within the original chip's internal phases.
 
 D31 proposes a qualified digital rule for the WRAM case. AccuracyCoin's test accepts more than one physical outcome for the driven controller bits in OAM page-2 reads and expects the driven WRAM D5 on coincident $4015 access. Mesen 2.1.1 combines controller and external reads without requiring external ROM. Adopt the narrowly qualified low-dominant controller result as a deterministic baseline if approved, with a directed test for driver masks, status D5 and controller clock continuity. The applicable evidence does not establish a universal contention priority. [Mesen 2.1.1 DMA reads](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L420-L482)
 

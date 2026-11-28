@@ -23,6 +23,8 @@ internal sealed class DeltaModulationChannel
     public ushort ReaderAddress { get; private set; }
     public ushort BytesRemaining { get; private set; }
     public int BitsRemaining { get; private set; } = 8;
+    public ushort ReloadPeriodCpuCycles => CpuCyclePeriods[rateIndex];
+    public int TimerCyclesRemaining => timerDivider;
     public bool InterruptRequested { get; private set; }
     public bool BufferEmpty => !sampleBuffer.HasValue;
     public DmcHaltRequest HaltRequest { get; private set; }
@@ -66,7 +68,7 @@ internal sealed class DeltaModulationChannel
 
         if (--timerDivider == 0)
         {
-            timerDivider = CpuCyclePeriods[rateIndex];
+            timerDivider = ReloadPeriodCpuCycles;
             ClockOutputBit();
         }
 
@@ -114,7 +116,7 @@ internal sealed class DeltaModulationChannel
         InterruptRequested = false;
         BytesRemaining = 0;
         ReaderAddress = 0;
-        timerDivider = CpuCyclePeriods[rateIndex];
+        timerDivider = ReloadPeriodCpuCycles;
         sampleBuffer = null;
         outputShiftRegister = 0;
         outputSilent = true;

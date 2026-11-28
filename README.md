@@ -25,7 +25,7 @@ The human-readable C# source is a primary deliverable, at least as important as 
 
 ## Status
 
-The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated evidence, including two local NROM boot demonstrations. Graphical workbench development and release qualification remain open. Final acceptance of major hardware source remains with the project owner. [Implementation backlog](docs/Planning/ImplementationBacklog.md) · [Owner review queue](docs/Planning/OwnerReview.md)
+The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated evidence, including two local NROM boot demonstrations. Graphical workbench development and release qualification remain open. Final acceptance of major hardware source remains with the project owner. [Release review](docs/Planning/OwnerReview.md#release-review) · [Implementation backlog](docs/Planning/ImplementationBacklog.md)
 
 ## Document conventions
 

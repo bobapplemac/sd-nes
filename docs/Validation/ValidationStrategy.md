@@ -214,6 +214,29 @@ The offset 2 run ended at the same 312,399,440 edges with `$06`, both groups of 
 
 D35 tracks both timing discrepancies. Capturing the settled pin after publication at phase 0 would change the sampled level for the first two missed pulses at vblank end and for the two extra pulses at vblank start. With the observed pin sequence, that capture change alone still leaves the simultaneous enable and flag clear in sample 3 without a low pin. Any proposal must account for that case and preserve ordinary sustained NMI, `$2002` suppression, and instruction polling. The traces establish SD-NES ordering at these boundaries. The physical ordering remains open. Mesen 2.1.1 advances its PPU by different intervals for CPU reads and writes before sampling the interrupt input. Its scheduler gives a comparison for relative timing. [RP2A03G capture contract](../Hardware/Rp2A03Plan.md#halt-and-reset-boundaries) · [Mesen 2.1.1 cycle boundaries](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L275-L301)
 
+#### Earlier write and capture experiment
+
+An isolated build applied the whole PPUCTRL byte at CPU phase 12, after the selected write data resolved, and applied it once per access. The RP2A03G sampled the previously settled `/NMI` pin at phase 17. Other PPU register write boundaries, `/IRQ` capture, CPU instruction polling and external transfer completion kept their production timings. Phases 12 and 17 test a relative ordering inferred from the two baseline traces. Phase 12 is the existing start of valid write drive. Phase 17 samples after the latest preceding noninterrupt clear at offset 0 and before the third expected clear at offset 2. Mesen 2.1.1 also distinguishes write visibility from capture and the subsequent instruction decision. Its source does not establish these phase numbers for SD-NES. [Mesen 2.1.1 CPU write and interrupt decision](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L209-L301)
+
+| Isolated AccuracyCoin case | Offset | Result and sample evidence |
+|---|---:|---|
+| NMI Control | 0 | `$01`, including the `STA` and `INC` poll cases. |
+| NMI Timing | 0 | `$01`, `03 02 02 02 02 02 02 01 01 01`, identical to the production run. |
+| NMI Suppression | 0 | `$01`, `00 02 02 02 00 01 01 03 03 03`, identical to the production run. |
+| NMI disabled at Vblank | 0 | `$01`, `00 00 00 00 01 01 01`. The fourth sample is unscored. |
+| NMI at Vblank end | 0 | `$01`, `01 01 01 00 00 00 00` in both loops. The third write produced a 12-transition pulse. The fourth produced a 4-transition pulse that ended before capture. |
+| NMI at Vblank end | 2 | `$01`, `01 01 01 00 00 00 00` in both loops. The third write produced a 6-transition pulse and the fourth produced no pulse. |
+| NMI at Vblank end | 4 | `$01`, `01 01 01 00 00 00 00` in both loops. The third write produced an 8-transition pulse and the fourth produced no pulse. |
+| NMI at Vblank end | 6 | `$01`, `01 01 01 00 00 00 00` in both loops. The third write produced a 10-transition pulse. The fourth produced a 2-transition pulse that ended before capture. |
+
+The existing automated suite against the first experimental binaries produced 208 passes, four failures and five optional skips. All four failures use the PPU-only test fixture, which drives write data and then deselects the register without advancing the CPU or invoking the experiment's write-data sample. The affected tests cover warmup, between-dot NMI, background addresses and tall flipped sprites.
+
+A second isolated build kept the board independent of the CPU phase for PPUCTRL writes. After CPU bus resolution, the PPU checked select, direction, register address, and whether the byte was fully driven and known. It latched once per selected write. The existing PPU-only fixture ran that same evaluation after resolving its simulated CPU write drive. All 212 standard tests passed. Four additional directed cases also passed. The PPU ignored retained and partially driven bytes, latched the first fully driven byte once, and accepted the next byte in a new select window. Reset canceled an unfinished write. During OAM DMA the CPU ignored a one-transition pulse presented at phase 16 and serviced a pulse presented at phase 17 after the hold released. Both optional NROM demonstrations separately passed their header-container frame equivalence tests.
+
+The AccuracyCoin rows above used the first experimental build. The second build also ran **NMI disabled at Vblank** at offsets 0, 2, 4 and 6. At 245,339,440 edges every run returned `$01` at `$0456` and `00 00 00 00 01 01 01` at `$0050–$0056`. The sparse pin traces contained 675, 677, 675 and 675 records respectively, with zero drops.
+
+For production review, retain the directed cases and qualify consecutive RMW writes and instruction polling in the proposed code. Check the visibility of the entire packed PPUCTRL write, including the nametable bits copied into `t`, near raster operations that use those fields. Preserve address decoding, bus retention and the passing `$2002` suppression behavior. These are candidate changes to the approved P09/P10/P12 timing contracts under D35.
+
 ### PPU rendering qualification
 
 The same AccuracyCoin image and input procedure supplied independent rendering evidence. The Sprite Evaluation page ran at zero-based menu index 18 and the Advanced Background Evaluation page at index 20.

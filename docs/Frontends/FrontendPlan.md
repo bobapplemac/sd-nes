@@ -26,6 +26,18 @@ Use the [ARC-005–007 contract](../Architecture/MachineApi.md). Initial views o
 
 PRJ-R008/009 and API-R006–009 govern the initial views and their tests. Toolkit and platform packaging remain at the applicable UI package because they need no core API changes. The first UI package evaluates the platform requirements and selects a supported toolkit before graphical implementation.
 
+## Graphical toolkit owner decision
+
+D15 reserves owner selection before graphical implementation. I19 recommends **Avalonia Desktop** for the game view and in-process workbench. It gives C# and XAML control composition with documented desktop support on Windows, macOS and Linux. Develop and qualify on Windows first, then verify other platforms before making platform-specific support claims. Avalonia's native display dependencies and the device PCM backend need build, runtime and license checks before distribution. No package is pinned until the owner selects the toolkit. [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms) · [Avalonia license](https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md)
+
+WPF is the practical Windows-specific option if the owner prefers an SDK-included desktop UI and a narrower graphical target. The installed .NET 10 environment has its targeting pack. Either option uses the existing portable machine and observation API. [WPF platform and controls](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview)
+
+### Portable presentation
+
+I19's independent presentation library assembles complete 256×240 frames from ordered video records. It drops an incomplete frame after a missing pixel or stream overrun and resumes at a new frame marker. The project-authored display mapping uses four brightness levels and twelve hues, with per-channel attenuation for the three NTSC emphasis bits. This is a display approximation with no composite-voltage, display-calibration or analog PPU claim. The six-bit codes in the core and traces remain unchanged. [NES NTSC reference](https://www.nesdev.org/wiki/NTSC_video)
+
+The audio adapter applies the published nonlinear pulse and triangle/noise/DMC mix and samples held levels on a rational NTSC timestamp grid. The adapter emits normalized unipolar mono samples. A device backend will own gain, DC blocking if used, buffering, underruns and device recovery. Tests check one full timestamped raster and that audio samples are identical across batch boundaries. [APU mixer derivation](https://www.nesdev.org/wiki/APU_Mixer)
+
 ## Headless CLI
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.

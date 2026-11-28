@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/SDNES.Cli/SDNES.Cli.csproj" />
   <Project Path="src/SDNES.Core/SDNES.Core.csproj" />
+  <Project Path="src/SDNES.Presentation/SDNES.Presentation.csproj" />
   <Project Path="tests/SDNES.Core.Tests/SDNES.Core.Tests.csproj" />
 </Solution>

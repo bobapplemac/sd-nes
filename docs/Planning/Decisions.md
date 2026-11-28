@@ -33,6 +33,7 @@ Revision 0.3 | Status at seed drafting
 | D27 | Settled | Headered iNES and NES 2.0 plus explicit raw PRG/CHR construction, with separated parsing and physical cartridge behavior. Use header-independent fixture identities. See [cartridge scope](../Hardware/CartridgeScope.md). |
 | D28 | Settled | The reference is an idealized digital NES. Use applicable reference implementations and documented deterministic defaults where digital evidence is incomplete. Only material gaps in an actionable contract block planning or implementation. Review defaults if meaningful discrepancies emerge. |
 | D29 | Temporary authorization | The owner delegated provisional G0 authority during the unattended session. Apply the full gate criteria and preserve owner VAL-012 acceptance. [Authorization and review queue](OwnerReview.md) |
+| D30 | Proposed | Select Avalonia Desktop for I19/I20 to preserve cross-platform workbench options. Pin a supported version and qualify its Windows build, native dependencies and attribution when graphical development begins. The portable video and audio adapters are implemented independently of that decision. [Toolkit review](../Frontends/FrontendPlan.md#graphical-toolkit-owner-decision) |
 
 ## Decision request template
 ID, date, status, affected requirements and documents, evidence, alternatives, recommendation, impact, owner decision, follow-up work. Do not mark proposed/open decisions settled without approval. Known unknowns are not failures of the planning process; undisclosed unknowns are.

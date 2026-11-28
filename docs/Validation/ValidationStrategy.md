@@ -104,6 +104,8 @@ After adopting the shared [trace writer](../../src/SDNES.Presentation/TraceCsv.c
 
 A fresh publish from `cc089ff` repeated the earlier synthetic DMA script from outside the checkout. Both sessions read `$5A` at physical OAM offset 0 by edge 27,000. Their 888 CSV records matched one another and the earlier published replay after excluding session identity, with zero drops. The publish manifest again listed only the three project assemblies. The MIT license matched the repository copy, and no test binaries or fixture files were packaged.
 
+The Windows publish from `cef5ae5` ran two authored NROM-128 scripts from a fixture directory separate from the published binaries. An M2 masked equality triggered at edge 24 without selecting M2 for export. `Board.CpuBusValid` was high at the trigger, and physical WRAM `$0002` held `$42` at edge 600 in both sessions. The 16 CSV records matched after excluding the distinct session IDs, with zero drops. The manifest listed only the three SD-NES projects. The publish contained the matching MIT license, assembly symbols and CLI runtime metadata alongside the three assemblies.
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.
@@ -153,6 +155,8 @@ The [local demonstration runner](../../tests/SDNES.Core.Tests/Validation/LocalNr
 At commit `4852e0d` the opt-in Release run passed all five fixture tests. The 2,560,000 CPU cases, both NROM frame numbers and hashes, and both MMC1 rejection cases matched the earlier results.
 
 The full Release run against the production source at `cc089ff` passed 259 standard and six opt-in tests. The tightened CPU vector runner verified all 256 file hashes and matched all 2,560,000 cases. AccuracyCoin's pinned CPU Behavior 2 page returned all eight expected values by edge 261,519,440. All six commercial files matched their documented formats and sizes, whole-file and chip CRC32 values, and payload identities. Both NROM frame numbers, edges and hashes below matched the earlier run. Git still excludes `/roms/` and tracks no files under it. The known DMA and PPU discrepancies outside these opt-in cases remain in the [owner queue](../Planning/OwnerReview.md#release-review).
+
+At `cef5ae5`, the standard suite and the opt-in CPU vector and local cartridge runners passed together in Release. That run had 282 standard cases and five opt-in cases, including all 2,560,000 vectors. Both NROM frame records and both unsupported-mapper results matched the earlier runs.
 
 | Fixture | First nonuniform frame | Inclusive edges | Host ARGB SHA-256 |
 |---|---:|---|---|

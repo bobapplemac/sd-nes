@@ -240,6 +240,93 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void BackgroundObservationTracesOneTileFromTheMemoryPortThroughPixelOutput()
+    {
+        var chr = new byte[8_192];
+        chr[0x10] = 0x80; // Tile 1, row 0, low plane.
+        chr[0x18] = 0x01; // High plane makes the rightmost pixel distinct.
+        using var machine = StartMachine(
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB,     // Wait for vblank twice to clear register warmup.
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0xA9, 0x20, 0x8D, 0x06, 0x20,     // Nametable $2000 = tile 1.
+            0xA9, 0x00, 0x8D, 0x06, 0x20,
+            0xA9, 0x01, 0x8D, 0x07, 0x20,
+            0xA9, 0x23, 0x8D, 0x06, 0x20,     // Attribute $23C0 = palette 2 in the first quadrant.
+            0xA9, 0xC0, 0x8D, 0x06, 0x20,
+            0xA9, 0x06, 0x8D, 0x07, 0x20,
+            0xA9, 0x3F, 0x8D, 0x06, 0x20,     // Palette entry $3F09 = color $25.
+            0xA9, 0x09, 0x8D, 0x06, 0x20,
+            0xA9, 0x25, 0x8D, 0x07, 0x20,
+            0xA9, 0x00, 0x8D, 0x00, 0x20,     // Pattern table 0, scroll origin (0, 0).
+            0x8D, 0x05, 0x20, 0x8D, 0x05, 0x20,
+            0xA9, 0x0A, 0x8D, 0x01, 0x20,     // Enable background including the leftmost pixels.
+            0x4C, 0x47, 0x80
+        ], chrRom: chr);
+
+        MachineState raster = machine.StepEdges(1_426_000);
+        for (int dot = 0; dot < 700 && (raster.Scanline, raster.Dot) != (261, 321); dot++)
+            raster = machine.StepPpuDot();
+        Assert.AreEqual((261, 321), (raster.Scanline, raster.Dot));
+
+        const string address = "Rp2C02G.MemoryAddress";
+        const string data = "Rp2C02G.AddressData";
+        const string readN = "Rp2C02G.ReadN";
+        const string tile = "Rp2C02G.FetchedTileIndex";
+        const string attributes = "Rp2C02G.FetchedAttributePalette";
+        const string low = "Rp2C02G.FetchedPatternLow";
+        const string high = "Rp2C02G.FetchedPatternHigh";
+        (uint Address, uint Data, string Destination, uint LatchedValue, uint KnownMask)[] fetches =
+        [
+            (0x2000, 0x01, tile, 0x01, 0xFF),
+            (0x23C0, 0x06, attributes, 0x02, 0x03),
+            (0x0010, 0x80, low, 0x80, 0xFF),
+            (0x0018, 0x01, high, 0x01, 0xFF)
+        ];
+        foreach (var fetch in fetches)
+        {
+            Assert.AreEqual(fetch.Address, machine.GetSnapshot(address).Signals[address].Value);
+            machine.StepPpuDot();
+            var pins = machine.GetSnapshot(data, readN).Signals;
+            Assert.AreEqual(0U, pins[readN].Value);
+            Assert.AreEqual(new SignalReading(fetch.Data, 0xFF, 0xFF, 0), pins[data]);
+            machine.StepPpuDot();
+            Assert.AreEqual(new SignalReading(fetch.LatchedValue, 0, fetch.KnownMask, 0),
+                machine.GetSnapshot(fetch.Destination).Signals[fetch.Destination]);
+        }
+
+        const string attributeLow = "Rp2C02G.BackgroundAttributeLow";
+        const string attributeHigh = "Rp2C02G.BackgroundAttributeHigh";
+        const string patternLow = "Rp2C02G.BackgroundPatternLow";
+        const string patternHigh = "Rp2C02G.BackgroundPatternHigh";
+        const string quadrant = "Rp2C02G.FetchedAttributeQuadrantShift";
+        Assert.AreEqual(329, machine.GetState().Dot);
+        var shifters = machine.GetSnapshot(attributeLow, attributeHigh, patternLow, patternHigh, quadrant).Signals;
+        Assert.AreEqual(new SignalReading(0, 0, 7, 0), shifters[quadrant]);
+        Assert.AreEqual(0U, shifters[attributeLow].Value & 0xFF);
+        Assert.AreEqual(0xFFU, shifters[attributeHigh].Value & 0xFF);
+        Assert.AreEqual(0x80U, shifters[patternLow].Value & 0xFF);
+        Assert.AreEqual(1U, shifters[patternHigh].Value & 0xFF);
+
+        using ObservationReader<VideoEvent> video = machine.OpenVideoReader(16);
+        machine.StepEdges(15 * 8);
+        ObservationBatch<VideoEvent> pixels = video.ReadAvailable();
+        Assert.AreEqual(0UL, pixels.DroppedCount);
+        VideoEvent firstPixel = pixels.Records.First(record => record.Kind == VideoEventKind.Pixel);
+        Assert.AreEqual((byte)0, firstPixel.X);
+        Assert.AreEqual((byte)0, firstPixel.Y);
+        Assert.AreEqual((byte)0x25, firstPixel.PaletteCode);
+
+        MachineState nextQuadrant = machine.GetState();
+        while (nextQuadrant.Scanline == 0 && nextQuadrant.Dot < 5)
+            nextQuadrant = machine.StepPpuDot();
+        Assert.AreEqual((0, 5), (nextQuadrant.Scanline, nextQuadrant.Dot));
+        var nextAttributes = machine.GetSnapshot(quadrant, attributes).Signals;
+        Assert.AreEqual(new SignalReading(2, 0, 7, 0), nextAttributes[quadrant]);
+        Assert.AreEqual(new SignalReading(1, 0, 3, 0), nextAttributes[attributes]);
+    }
+
+    [TestMethod]
     public void OamTraceSeparatesHeldCoreAddressFromExternalReadAndWritePins()
     {
         using var machine = StartMachine([0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80]);
@@ -641,14 +728,15 @@ public sealed class ObservationTests
         Assert.IsTrue(smallVideo.ReadAvailable().DroppedCount > 0);
     }
 
-    private static NesMachine StartMachine(byte[] program, NametableMirroring mirroring = NametableMirroring.Horizontal)
+    private static NesMachine StartMachine(byte[] program, NametableMirroring mirroring = NametableMirroring.Horizontal,
+        byte[]? chrRom = null)
     {
         byte[] prg = new byte[16_384];
         program.CopyTo(prg, 0);
         prg[0x3FFD] = 0x80;
         var machine = new NesMachine();
         machine.InsertCartridge(NromCartridge.Create(
-            NromVariant.Nrom128, mirroring, prg, new byte[8_192]));
+            NromVariant.Nrom128, mirroring, prg, chrRom ?? new byte[8_192]));
         machine.PowerOn();
         return machine;
     }

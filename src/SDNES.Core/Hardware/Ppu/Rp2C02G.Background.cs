@@ -18,6 +18,13 @@ internal sealed partial class Rp2C02G
     public DigitalPixel? PixelAtThisEdge { get; private set; }
     public ushort BackgroundPatternLow => backgroundPatternLow;
     public ushort BackgroundPatternHigh => backgroundPatternHigh;
+    public ushort BackgroundAttributeLow => backgroundAttributeLow;
+    public ushort BackgroundAttributeHigh => backgroundAttributeHigh;
+    public byte FetchedTileIndex => fetchedTileIndex;
+    public byte FetchedAttributePalette => fetchedAttributePalette;
+    public int FetchedAttributeQuadrantShift => fetchedAttributeQuadrantShift;
+    public byte FetchedPatternLow => fetchedPatternLow;
+    public byte FetchedPatternHigh => fetchedPatternHigh;
 
     private bool BackgroundTileFetchDot => Dot is >= 1 and <= 256 or >= 321 and <= 336;
     private bool ScanlinePixelDot => Scanline < 240 && Dot is >= 1 and <= 256;

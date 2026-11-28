@@ -57,6 +57,8 @@ Trace PPU register accesses with `Rp2C02G.SecondScrollWrite`, `Rp2C02G.CpuIoLatc
 
 To follow the PPU memory port, select `Rp2C02G.A8ToA13`, `Rp2C02G.AddressData`, `Board.LatchedPpuLowAddress` and `Rp2C02G.MemoryAddress`. Bit 0 of the six-bit upper address represents A8. The low address shows U2's output as AD changes from address to data. `Nrom.ChrChipEnableN` and `Board.CiramChipEnableN` show the two select levels, and `Board.CiramAddress` includes the fixed mirroring connection to CIRAM A10.
 
+For a background fetch group, follow `Rp2C02G.FetchedTileIndex`, `FetchedAttributePalette`, and `FetchedPatternLow` and `FetchedPatternHigh` on the same component. `FetchedAttributeQuadrantShift` records which pair of bits the attribute byte contributes. At tile reload, the two fetched pattern bytes and expanded attribute bits feed the low bytes of `BackgroundPatternLow`, `BackgroundPatternHigh`, `BackgroundAttributeLow` and `BackgroundAttributeHigh`. Compare the resulting visible palette code in the video stream.
+
 Trace sprite evaluation with `Rp2C02G.OamDataLatch` and `Rp2C02G.SecondaryOamEvaluationWriteIndex`. The latch records the sprite unit's OAM byte. The six-bit index is the evaluator's next secondary write position, with 32 denoting a full buffer. Use `InspectPhysicalMemory` to read the stored primary or secondary bytes at the same settled boundary.
 
 ## Acceptance

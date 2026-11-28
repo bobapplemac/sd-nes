@@ -199,7 +199,20 @@ The isolated **NMI disabled at Vblank** run returned `$06` (error 1) at offset 0
 | 2 | 104,293,960 | 104,293,968 | 8 | 1 / 0 |
 | 3 | 120,018,152 | 120,018,168 | 16 | 1 / 0 |
 
-D35 tracks the open timing discrepancy. The pin trace explains how the current closing-edge capture accepts both pulses. It does not identify which boundary differs from the physical console. Compare a `$2000` change near vblank, a `$2002` read near vblank, and a normal sustained NMI before changing write visibility, pin timing or the CPU sample point. Mesen 2.1.1 advances its PPU by different intervals for CPU reads and writes before sampling the interrupt input. This gives a comparison for relative timing. Its scheduler's phases are specific to that implementation. [RP2A03G capture contract](../Hardware/Rp2A03Plan.md#halt-and-reset-boundaries) · [Mesen 2.1.1 cycle boundaries](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L275-L301)
+The isolated **NMI at Vblank end** run at offset 0 reproduced `$06`. The capture contained 716 records with zero drops. Every tested flag clear occurred 54,560 master transitions after the preceding flag set, the interval from 241:1 to 261:1. Both seven-sample loops, which use different instruction sequences after `$2000`, produced the same pin timing relative to the write and the same zero handler counts. [Pinned fixture and expected results](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L6995-L7061)
+
+| Sample in each loop | Vblank clear relative to `$2000` write close, in master transitions | Settled `/NMI` low duration, in master transitions | Observed / expected handler count |
+|---:|---:|---:|---|
+| 1 | +16 | 16 | 0 / 1 |
+| 2 | +8 | 8 | 0 / 1 |
+| 3 | 0 | 0 | 0 / 1 |
+| 4–7 | −8, −16, −24, −32 | 0 | 0 / 0 |
+
+All writes closed at CPU phase 0. In samples 1 and 2, the CPU saw the old high pin when it sampled on the closing edge. The PPU then drove the pin low, and the flag cleared before the next CPU sample 24 transitions later. Sample 3 produced no low pin because the write and flag clear settled together. Those first three write edges were 76,473,816, 92,198,016 and 107,922,216 in the first loop and 179,395,800, 201,552,624 and 223,709,448 in the second.
+
+The offset 2 run ended at the same 312,399,440 edges with `$06`, both groups of handler counts zero, and 716 records with zero drops. The flag cleared +10, +2 and −6 transitions from the first three write closes in both loops. Samples 1 and 2 again produced pulses wholly between CPU captures. Sample 3 produced no pulse because the PPU had already cleared the flag. A different order for coincident events alone therefore cannot explain the offset 2 result.
+
+D35 tracks both timing discrepancies. Capturing the settled pin after publication at phase 0 would change the sampled level for the first two missed pulses at vblank end and for the two extra pulses at vblank start. With the observed pin sequence, that capture change alone still leaves the simultaneous enable and flag clear in sample 3 without a low pin. Any proposal must account for that case and preserve ordinary sustained NMI, `$2002` suppression, and instruction polling. The traces establish SD-NES ordering at these boundaries. The physical ordering remains open. Mesen 2.1.1 advances its PPU by different intervals for CPU reads and writes before sampling the interrupt input. Its scheduler gives a comparison for relative timing. [RP2A03G capture contract](../Hardware/Rp2A03Plan.md#halt-and-reset-boundaries) · [Mesen 2.1.1 cycle boundaries](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L275-L301)
 
 ### PPU rendering qualification
 

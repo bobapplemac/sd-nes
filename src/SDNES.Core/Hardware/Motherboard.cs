@@ -90,6 +90,8 @@ internal sealed class Motherboard
     public void StepClockEdge()
     {
         Oscillator.AdvanceMasterTransition();
+        // These selects still describe the closing CPU cycle. The resolved pins
+        // feed the external DMA read. Only qualified controller bits can override retention.
         bool wramDrivingOamRead = !WramChipEnableN.Value && Cpu.OamDmaReading;
         bool retainControllerBits = Cartridge is not null && !CartridgeRomSelectN.Value && Cpu.DmaControllerReadOverlap;
         ControllerReadBuffer? selectedController = retainControllerBits
@@ -160,6 +162,8 @@ internal sealed class Motherboard
         {
             if (ppuOverlapCaptureEdge != Oscillator.MasterTransition && Ppu.DotBoundary)
             {
+                // A newly asserted /RD drives AD from the old latched address before
+                // U2 samples the shared AD pins. An active /RD has settled that drive.
                 if (!readWasAlreadyDrivingData)
                     SettlePpuDataDriveAtLatchedAddress();
                 ppuAddressLatch.LatchLowAddress();

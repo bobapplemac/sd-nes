@@ -25,7 +25,7 @@ The human-readable C# source is a primary deliverable, at least as important as 
 
 ## Status
 
-The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated evidence, including two local NROM boot demonstrations. Graphical workbench development and release qualification remain open. Final acceptance of major hardware source remains with the project owner. [Release review](docs/Planning/OwnerReview.md#release-review) · [Implementation backlog](docs/Planning/ImplementationBacklog.md)
+The provisional G0 assessment authorized implementation under the temporary owner delegation. The portable board, machine API, CLI and presentation adapters have automated validation. The Windows-first game window and workbench are available for owner evaluation, and both local NROM titles rendered. Toolkit confirmation, final acceptance of major hardware source and release approval remain with the project owner. [G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) · [Release review](docs/Planning/OwnerReview.md#release-review)
 
 ## Document conventions
 
@@ -53,7 +53,7 @@ Run a headless script with `dotnet run --project src/SDNES.Cli -- path/to/script
 
 Open the graphical game window on Windows with `dotnet run -c Release --project src/SDNES.Desktop`. Choose **Load cartridge…** and select a local NROM iNES or NES 2.0 image. The machine powers on paused. Use **Run** or the individual step controls. To load an image at startup, append `-- "path/to/game.nes"`.
 
-Player 1 uses the arrow keys, **Z** for A, **X** for B, **Enter** for Start, and **Right Shift** for Select. The desktop build uses Windows audio. Playback reflects the pace of the simulation and can be intermittent when simulation runs below the original console rate. Commercial images are optional local files.
+Player 1 uses the arrow keys, **Z** for A, **X** for B, **Enter** for Start, and **Right Shift** for Select. At slow execution rates, hold each key long enough for the game to poll the controller. Windows audio can be intermittent when the simulated console runs below its original rate. Commercial images are optional local files.
 
 Choose **Workbench…** to open the front panel, hardware explorer, physical memory inspector, and logic analyzer for the running or paused machine. Use the front panel controls to step the same machine. Close the workbench to return to the game window.
 

@@ -30,23 +30,33 @@ internal sealed partial class Rp2C02G
     private bool ScanlinePixelDot => Scanline < 240 && Dot is >= 1 and <= 256;
     private bool CoarseXClockDot => BackgroundTileFetchDot && (Dot & 7) == 0;
 
-    private void ClockRenderingScroll(bool cpuVramIncrement)
+    private void ClockRenderingScroll(bool cpuVramIncrement, bool terminalYClock)
     {
         // The CPU port and the renderer use the same scroll counter strobes.
         if (cpuVramIncrement || CoarseXClockDot)
             IncrementCoarseX();
-        if (cpuVramIncrement || Dot == 256)
+        if (cpuVramIncrement || terminalYClock)
             IncrementFineAndCoarseY();
 
         if (Dot == 257)
-            v = (ushort)((v & ~HorizontalScrollMask) | (t & HorizontalScrollMask));
+        {
+            const ushort horizontalNametableBit = 0x0400;
+            ushort horizontalScroll = (ushort)(t & HorizontalScrollMask);
+            if (horizontalCopyCpuD0 is byte cpuDataBit)
+                horizontalScroll = (ushort)((horizontalScroll & ~horizontalNametableBit) | (cpuDataBit << 10));
+            v = (ushort)((v & ~HorizontalScrollMask) | horizontalScroll);
+        }
         if (Scanline == PreRenderLine && Dot is >= 280 and <= 304)
             v = (ushort)((v & ~VerticalScrollMask) | (t & VerticalScrollMask));
     }
 
-    private void ClockBackgroundShifters()
+    private bool pipelineRanOnPreviousDot;
+
+    private void ClockBackgroundShifters(bool renderingWasEnabled)
     {
-        if (!RenderingAddressingActive)
+        bool pipelineRanBeforeThisDot = pipelineRanOnPreviousDot;
+        pipelineRanOnPreviousDot = renderingWasEnabled && (Scanline < 240 || Scanline == PreRenderLine);
+        if (!pipelineRanOnPreviousDot)
             return;
 
         if (Dot is >= 2 and <= 257 or >= 322 and <= 337)
@@ -60,7 +70,8 @@ internal sealed partial class Rp2C02G
             backgroundAttributeHigh = unchecked((ushort)(backgroundAttributeHigh << 1));
         }
 
-        if ((Dot is >= 9 and <= 257 && (Dot & 7) == 1) || Dot is 329 or 337)
+        if (pipelineRanBeforeThisDot &&
+            ((Dot is >= 9 and <= 257 && (Dot & 7) == 1) || Dot is 329 or 337))
         {
             byte attributeLow = (fetchedAttributePalette & 1) != 0 ? byte.MaxValue : (byte)0;
             byte attributeHigh = (fetchedAttributePalette & 2) != 0 ? byte.MaxValue : (byte)0;
@@ -71,7 +82,7 @@ internal sealed partial class Rp2C02G
         }
     }
 
-    private MemoryAccess? PrepareRenderingFetch()
+    private MemoryAccess? PrepareRenderingFetch(ushort nametableAddressBeforeScrollClock)
     {
         if (!RenderingAddressingActive)
             return null;
@@ -88,7 +99,9 @@ internal sealed partial class Rp2C02G
             };
         }
 
-        if (Dot is >= 257 and <= 320)
+        if (Dot == 257)
+            return new MemoryAccess(nametableAddressBeforeScrollClock, true, 0, MemoryReadTarget.Dummy);
+        if (Dot is >= 258 and <= 320)
             return PrepareSpriteFetch();
         if (Dot is 337 or 339)
             return new MemoryAccess(NametableFetchAddress(), true, 0, MemoryReadTarget.Dummy);
@@ -174,6 +187,7 @@ internal sealed partial class Rp2C02G
 
     private void ResetBackgroundPipeline()
     {
+        pipelineRanOnPreviousDot = false;
         fetchedTileIndex = 0;
         fetchedAttributePalette = 0;
         fetchedAttributeQuadrantShift = 0;

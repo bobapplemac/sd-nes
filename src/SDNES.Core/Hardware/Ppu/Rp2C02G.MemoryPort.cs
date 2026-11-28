@@ -25,6 +25,9 @@ internal sealed partial class Rp2C02G
         ushort Address, bool Read, byte WriteData, MemoryReadTarget Target = MemoryReadTarget.CpuReadBuffer);
 
     private MemoryPhase memoryPhase;
+    private int renderingReadStrobeDotsRemaining;
+    private bool RenderingCpuAle => renderingReadStrobeDotsRemaining == 3;
+    private bool RenderingCpuRead => renderingReadStrobeDotsRemaining == 1;
     private MemoryAccess currentMemoryAccess;
     private MemoryAccess? pendingMemoryAccess;
 
@@ -46,6 +49,13 @@ internal sealed partial class Rp2C02G
 
     private void SamplePreviousMemoryDataPhase()
     {
+        if (RenderingCpuRead && memoryWriteN.Value)
+        {
+            if (addressDataBus.KnownMask != byte.MaxValue)
+                throw new UndefinedHardwareSampleException("PPUDATA refill", null, addressDataBus.KnownMask);
+            vramReadBuffer = addressDataBus.Value;
+        }
+
         if (memoryPhase != MemoryPhase.Data || !currentMemoryAccess.Read)
             return;
 
@@ -63,7 +73,7 @@ internal sealed partial class Rp2C02G
         }
     }
 
-    private void AdvanceMemoryPort()
+    private void AdvanceMemoryPort(ushort nametableAddressBeforeScrollClock)
     {
         if (memoryPhase == MemoryPhase.Address)
         {
@@ -89,7 +99,7 @@ internal sealed partial class Rp2C02G
             pendingMemoryAccess = null;
             memoryPhase = MemoryPhase.Address;
         }
-        else if (PrepareRenderingFetch() is MemoryAccess renderingFetch)
+        else if (PrepareRenderingFetch(nametableAddressBeforeScrollClock) is MemoryAccess renderingFetch)
         {
             currentMemoryAccess = renderingFetch;
             memoryPhase = MemoryPhase.Address;
@@ -102,33 +112,44 @@ internal sealed partial class Rp2C02G
 
     public void DriveMemoryPins()
     {
-        ale.Value = memoryPhase == MemoryPhase.Address;
-        memoryReadN.Value = memoryPhase != MemoryPhase.Data || !currentMemoryAccess.Read;
-        memoryWriteN.Value = memoryPhase != MemoryPhase.Data || currentMemoryAccess.Read;
+        ale.Value = memoryPhase == MemoryPhase.Address || (RenderingCpuAle && (memoryPhase != MemoryPhase.Data || currentMemoryAccess.Read));
+        bool memoryWriteActive = memoryPhase == MemoryPhase.Data && !currentMemoryAccess.Read;
+        memoryWriteN.Value = !memoryWriteActive;
+        memoryReadN.Value = memoryWriteActive || (!RenderingCpuRead && memoryPhase != MemoryPhase.Data);
 
         if (memoryPhase != MemoryPhase.Idle)
             upperMemoryAddress.Value = (ushort)(currentMemoryAccess.Address & 0x3F00);
 
-        if (ale.Value)
-            addressDataDriver.Drive(unchecked((byte)currentMemoryAccess.Address));
+        if (memoryPhase == MemoryPhase.Idle && (RenderingCpuAle || RenderingCpuRead))
+            upperMemoryAddress.Value = (ushort)(v & 0x3F00);
+
+        if (ale.Value && memoryReadN.Value)
+            addressDataDriver.Drive(unchecked((byte)(memoryPhase == MemoryPhase.Idle ? v : currentMemoryAccess.Address)));
         else if (!memoryWriteN.Value)
             addressDataDriver.Drive(currentMemoryAccess.WriteData);
         else
             addressDataDriver.Release();
     }
 
-    private void AdvanceAddressRegisters()
+    private void AdvanceAddressRegisters(bool renderingWasEnabled)
     {
         bool cpuVramIncrement = incrementVramAddressPending;
         incrementVramAddressPending = false;
+        // Like the OAM reset, the terminal scroll strobe uses the prior render gate.
+        bool terminalYClock = renderingWasEnabled && Dot == 256 && (Scanline < 240 || Scanline == PreRenderLine);
         if (RenderingAddressingActive)
         {
-            ClockRenderingScroll(cpuVramIncrement);
+            ClockRenderingScroll(cpuVramIncrement, terminalYClock);
         }
-        else if (cpuVramIncrement)
+        else
         {
-            int increment = (Control & 0x04) == 0 ? 1 : 32;
-            v = (ushort)((v + increment) & 0x7FFF);
+            if (terminalYClock)
+                IncrementFineAndCoarseY();
+            if (cpuVramIncrement)
+            {
+                int increment = (Control & 0x04) == 0 ? 1 : 32;
+                v = (ushort)((v + increment) & 0x7FFF);
+            }
         }
 
         if (addressCopyDelayDots > 0 && --addressCopyDelayDots == 0)

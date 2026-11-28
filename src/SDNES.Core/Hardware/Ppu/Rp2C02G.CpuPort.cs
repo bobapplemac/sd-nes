@@ -4,6 +4,7 @@ internal sealed partial class Rp2C02G
 {
     private const byte NmiEnableMask = 0x80;
     private const byte VblankFlagMask = 0x80;
+    private const byte SpriteStatusMask = 0x60;
     private const ushort TemporaryNametableMask = 0x0C00;
     private const int NametableShift = 10;
     private const ushort PpuAddressMask = 0x3FFF;
@@ -17,6 +18,7 @@ internal sealed partial class Rp2C02G
     private byte cpuReadData;
     private bool cpuAccessSelected;
     private bool cpuAccessRead;
+    private bool controlWriteLatched;
     private byte selectedRegister;
     private byte vramReadBuffer;
     private ushort v;
@@ -27,6 +29,7 @@ internal sealed partial class Rp2C02G
     private ushort addressCopyValue;
     private bool incrementVramAddressPending;
     private int vramReadHoldoffDots;
+    private bool startRenderingReadOnClose;
 
     public byte Control { get; private set; }
     public byte Mask { get; private set; }
@@ -43,17 +46,26 @@ internal sealed partial class Rp2C02G
     {
         currentMasterTransition = masterTransition;
         bool selected = resetN.Value && !cpuChipSelectN.Value;
+        if (cpuAccessSelected && !selected && cpuAccessRead && startRenderingReadOnClose)
+        {
+            startRenderingReadOnClose = false;
+            if (resetN.Value)
+                renderingReadStrobeDotsRemaining = 5 + (dotAdvancePending ? 1 : 0);
+        }
+
         if (cpuAccessSelected && !selected && !cpuAccessRead && resetN.Value)
         {
             // The board has changed /CS but has not resolved the next data contribution.
             if (cpuData.KnownMask != byte.MaxValue)
                 throw new UndefinedHardwareSampleException("PPU CPU-port write", 0x2000 | selectedRegister, cpuData.KnownMask);
-            LatchCpuRegisterWrite(selectedRegister, cpuData.Value);
+            if (selectedRegister != 0)
+                LatchCpuRegisterWrite(selectedRegister, cpuData.Value);
         }
 
         if (!cpuAccessSelected && selected)
         {
             selectedRegister = (byte)(cpuAddress.Value & 7);
+            controlWriteLatched = false;
             cpuAccessRead = cpuRead.Value;
             if (cpuAccessRead)
                 cpuReadData = SampleCpuRegister(selectedRegister);
@@ -66,6 +78,35 @@ internal sealed partial class Rp2C02G
             cpuDataDriver.Release();
     }
 
+    public void LatchSelectedControlWrite()
+    {
+        if (resetN.Value && cpuAccessSelected && !cpuAccessRead && selectedRegister == 0
+            && !controlWriteLatched && cpuData.DrivenMask == byte.MaxValue && cpuData.KnownMask == byte.MaxValue)
+        {
+            controlWriteLatched = true;
+            LatchCpuRegisterWrite(0, cpuData.Value);
+        }
+    }
+
+    public bool DriveLiveSpriteStatusBits()
+    {
+        if (!cpuAccessSelected || !cpuAccessRead || selectedRegister != 2)
+            return false;
+
+        // Only the sprite status bits track the raster while the access stays selected.
+        byte liveStatusData = (byte)((cpuReadData & ~SpriteStatusMask) | ReadSpriteStatusBits());
+        if (liveStatusData == cpuReadData)
+            return false;
+
+        cpuReadData = liveStatusData;
+        RefreshCpuIoLatch(liveStatusData, SpriteStatusMask);
+        cpuDataDriver.Drive(liveStatusData);
+        return true;
+    }
+
+    private byte ReadSpriteStatusBits() =>
+        (byte)((SpriteZeroHit ? 0x40 : 0) | (cpuVisibleSpriteOverflow ? 0x20 : 0));
+
     public byte ReadPhysicalOam(int address) => primaryOam[address];
     public byte ReadPhysicalPalette(int address) => paletteRam[address];
 
@@ -74,8 +115,7 @@ internal sealed partial class Rp2C02G
         switch (register)
         {
             case 2:
-                byte status = (byte)((Vblank ? VblankFlagMask : 0)
-                    | (SpriteZeroHit ? 0x40 : 0) | (SpriteOverflow ? 0x20 : 0));
+                byte status = (byte)((Vblank ? VblankFlagMask : 0) | ReadSpriteStatusBits());
                 if ((Scanline == VblankStartLine && Dot == 0)
                     || (dotAdvancePending && Scanline == VblankStartLine - 1 && Dot == LastDot))
                     suppressNextVblankSet = true;
@@ -180,9 +220,14 @@ internal sealed partial class Rp2C02G
         bool paletteSelected = address >= 0x3F00;
         byte readData = paletteSelected ? ReadPaletteColor(address) : vramReadBuffer;
         ushort refillAddress = paletteSelected ? (ushort)(address - 0x1000) : address;
-        QueueCpuMemoryRead(refillAddress);
+        if (RenderingAddressingActive)
+            startRenderingReadOnClose = true;
+        else
+        {
+            QueueCpuMemoryRead(refillAddress);
+            incrementVramAddressPending = true;
+        }
 
-        incrementVramAddressPending = true;
         vramReadHoldoffDots = 6;
         return LatchReadBits(readData, paletteSelected ? (byte)0x3F : byte.MaxValue);
     }
@@ -250,6 +295,8 @@ internal sealed partial class Rp2C02G
         addressCopyDelayDots = 0;
         incrementVramAddressPending = false;
         vramReadHoldoffDots = 0;
+        startRenderingReadOnClose = false;
+        renderingReadStrobeDotsRemaining = 0;
         pendingMemoryAccess = null;
         memoryPhase = MemoryPhase.Idle;
     }

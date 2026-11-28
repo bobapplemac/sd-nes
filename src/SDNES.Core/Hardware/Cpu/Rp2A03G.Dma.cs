@@ -134,7 +134,7 @@ internal sealed partial class Rp2A03G
             busOwner = CpuBusOwner.HeldCoreRead;
     }
 
-    private void CompleteHeldOrDmaCycle()
+    private void CompleteHeldOrDmaCycle(bool wramDrivingOamRead)
     {
         Core.HoldReadCycle();
         switch (busOwner)
@@ -143,7 +143,7 @@ internal sealed partial class Rp2A03G
                 SampleCoreRead();
                 break;
             case CpuBusOwner.OamRead:
-                oamBufferedByte = SampleDmaRead();
+                oamBufferedByte = SampleDmaRead(wramDrivingOamRead);
                 break;
             case CpuBusOwner.OamWrite:
                 oamBufferedByte = null;
@@ -158,11 +158,15 @@ internal sealed partial class Rp2A03G
         }
     }
 
-    private byte SampleDmaRead()
+    private byte SampleDmaRead(bool wramDrivingOamRead = false)
     {
         ExternalTransferCompleted = true;
         if (InternalReadAddress == ApuStatusAddress)
-            return Apu.SampleStatusAndAcknowledgeFrameInterrupt(internalRetainedData);
+        {
+            byte statusData = wramDrivingOamRead && (dataBus.KnownMask & dataBus.DrivenMask & 0x20) != 0
+                ? (byte)((internalRetainedData & ~0x20) | (dataBus.Value & 0x20)) : internalRetainedData;
+            return Apu.SampleStatusAndAcknowledgeFrameInterrupt(statusData);
+        }
 
         return SampleExternalData();
     }

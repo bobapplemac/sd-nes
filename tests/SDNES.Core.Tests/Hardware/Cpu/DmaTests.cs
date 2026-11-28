@@ -370,11 +370,8 @@ public sealed class DmaTests
             CloseCycle(board);
         Assert.AreEqual(7, dmc.BitsRemaining);
         int firstBitDelta = dmc.DigitalLevel - levelBeforeBit;
-        if (romD0 == 1)
-        {
-            Assert.AreEqual(1, resumedCpuValue);
-            Assert.AreEqual(2, firstBitDelta);
-        }
+        Assert.AreEqual(1, resumedCpuValue);
+        Assert.AreEqual(romD0 == 1 ? 2 : -2, firstBitDelta);
         TestContext.WriteLine(
             $"ROM D0 {romD0}, controller D0 1, overlap ${overlapValue:X2}, resumed CPU ${resumedCpuValue:X2}, DMC first-bit delta {firstBitDelta}.");
     }
@@ -410,7 +407,7 @@ public sealed class DmaTests
         Assert.IsTrue(board.Cpu.OamDmaWriting);
         CloseCycle(board);
         byte transferredStatus = board.Ppu.ReadPhysicalOam(0x15);
-        Assert.AreEqual(0x04, transferredStatus);
+        Assert.AreEqual(0x04 | wramStatusBitFive, transferredStatus);
 
         AdvanceToDataPhase(board);
         Assert.AreEqual(0x0216, board.CpuAddress.Value);
@@ -418,10 +415,13 @@ public sealed class DmaTests
         Assert.IsFalse(board.ControllerRead1N.Value);
         Assert.AreEqual(0xFF, board.CpuData.DrivenMask);
         Assert.AreEqual(0x1F, board.CpuData.ConflictMask);
-        Assert.AreEqual(0xE0, board.CpuData.KnownMask);
-        var fault = Assert.ThrowsExactly<UndefinedCpuReadException>(() => CloseCycle(board));
-        Assert.AreEqual(0x0216, fault.Address);
-        Assert.AreEqual(0xE0, fault.KnownMask);
+        Assert.AreEqual(0xFF, board.CpuData.KnownMask);
+        Assert.AreEqual(0xE0, board.CpuData.Value);
+        CloseCycle(board);
+        Assert.IsTrue(board.ControllerRead1N.Value);
+        Assert.IsTrue(board.Cpu.OamDmaWriting);
+        CloseCycle(board);
+        Assert.AreEqual(0xE0, board.Ppu.ReadPhysicalOam(0x16));
         TestContext.WriteLine($"WRAM D5 ${wramStatusBitFive:X2}, OAM status ${transferredStatus:X2}, $0216 conflict mask $1F.");
     }
 

@@ -5,6 +5,8 @@ internal sealed class ControllerReadBuffer(Signal readEnableN, Signal serialData
 {
     private const byte PortDriveMask = 0x1F;
     private readonly DataBusDriver dataDriver = cpuData.ConnectDriver();
+    public byte DrivenValue => dataDriver.DrivenValue;
+    public byte KnownMask => dataDriver.KnownMask;
 
     public void DriveCpuDataPins()
     {

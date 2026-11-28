@@ -55,13 +55,15 @@ internal sealed class DataBus8
         Value = (byte)((drivenHigh & ~drivenLow & knownDriven) | (retainedValue & knownUndriven));
     }
 
-    public void RetainCompletedTransfer()
+    public void RetainCompletedTransfer(byte selectedDriverValue = 0, byte selectedDriverKnownMask = 0)
     {
         if (!retainsUndrivenBits)
             throw new InvalidOperationException("This bus has no retained data.");
 
         // A cycle may refresh individual bits even when another bit is indeterminate.
         int refreshMask = DrivenMask & KnownMask;
-        retainedValue = (byte)((retainedValue & ~refreshMask) | (Value & refreshMask));
+        int selectedDriverRefreshMask = refreshMask & selectedDriverKnownMask;
+        retainedValue = (byte)((retainedValue & ~refreshMask) | (Value & refreshMask & ~selectedDriverRefreshMask)
+            | (selectedDriverValue & selectedDriverRefreshMask));
     }
 }

@@ -40,6 +40,8 @@ internal sealed partial class Rp2C02G
     public bool Vblank { get; private set; }
     public bool SpriteZeroHit { get; private set; }
     public bool SpriteOverflow { get; private set; }
+    private bool cpuVisibleSpriteOverflow;
+
     public bool RenderingEnabled { get; private set; }
 
     public Rp2C02G(
@@ -80,6 +82,8 @@ internal sealed partial class Rp2C02G
         ResetSpritePipeline();
     }
 
+    private byte? horizontalCopyCpuD0;
+
     public void ClockPpuOnMasterEdge()
     {
         if (masterClock.Value == previousMasterClockLevel)
@@ -104,6 +108,12 @@ internal sealed partial class Rp2C02G
         }
 
         dotAdvancePending = DotBoundary;
+        // Sample the previous settled CPU data when the raster copy and the write drive share an edge.
+        horizontalCopyCpuD0 = dotAdvancePending && Scanline is >= 0 and < 240 && Dot == 256
+            && cpuAccessSelected && !cpuAccessRead && selectedRegister == 0
+            && cpuData.DrivenMask == 0 && (cpuData.KnownMask & 1) != 0
+            ? (byte)(cpuData.Value & 1)
+            : null;
         if (dotAdvancePending)
             SamplePreviousMemoryDataPhase();
     }
@@ -136,13 +146,25 @@ internal sealed partial class Rp2C02G
             RegisterWarmupComplete = true;
         }
 
+        cpuVisibleSpriteOverflow = SpriteOverflow;
+        bool renderingWasEnabled = RenderingEnabled;
         RenderingEnabled = (Mask & 0x18) != 0;
-        AdvanceAddressRegisters();
-        ClockBackgroundShifters();
-        ClockSpriteEvaluationAndFetch();
+        ClockOamRowHandoff(renderingWasEnabled);
+        if (renderingReadStrobeDotsRemaining > 0)
+            renderingReadStrobeDotsRemaining--;
+        // The first sprite dummy fetch samples v before the horizontal reload.
+        ushort nametableAddressBeforeScrollClock = NametableFetchAddress();
+        AdvanceAddressRegisters(renderingWasEnabled);
+        ClockBackgroundShifters(renderingWasEnabled);
+        ClockSecondaryOamFetchAddress(renderingWasEnabled);
+        ClockSpriteEvaluationAndFetch(renderingWasEnabled);
+        AdvancePrimaryOamAddressOnEvaluationDisable(renderingWasEnabled);
+        ResetSecondaryOamAddressOnStrobe(renderingWasEnabled);
         SelectVisiblePixel();
         ClockSpriteOutputUnits();
-        AdvanceMemoryPort();
+        AdvanceMemoryPort(nametableAddressBeforeScrollClock);
+        if (RenderingCpuRead)
+            incrementVramAddressPending = true;
     }
 
     public bool SampleResetLine()
@@ -167,6 +189,7 @@ internal sealed partial class Rp2C02G
         RegisterWarmupComplete = false;
         SpriteZeroHit = false;
         SpriteOverflow = false;
+        cpuVisibleSpriteOverflow = false;
         RenderingEnabled = false;
         suppressNextVblankSet = false;
         ResetPortRegisters();

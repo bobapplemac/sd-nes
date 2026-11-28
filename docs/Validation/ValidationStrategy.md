@@ -68,6 +68,8 @@ The [reference board test](../../tests/SDNES.Core.Tests/Hardware/ReferenceBoardT
 ## Release rules
 G0 approves sufficiently complete specifications and concrete validation plans. Implementation test execution and results are evaluated at the corresponding implementation gates. Full reference implementation conformance requires verification of every applicable mandatory requirement. A known violation of a mandatory requirement precludes a claim of full conformance.
 
+On 2026-11-28 the owner approved D31–D33 and D35–D43 for integration and accepted D34 as an intentional current limitation. For D43, keep the primary-byte assumption and its two prior pre-render failures in the experimental record below. The integrated tests now assert the selected-secondary Y convention for both pre-render parities, including the external pattern addresses and resulting pixels. They verify the adopted digital model. Independent evidence for that exact pre-render transition remains unavailable. Final component-level VAL-012 acceptance remains open.
+
 The owner may approve an experimental or incomplete release. Document affected requirements, known mismatches, unverified behavior, and the resulting limits of the release claim. Preserve tests as the basis for later derivatives. A failed comparison triggers investigation of both reference and implementation.
 
 ### Combined timing experiment

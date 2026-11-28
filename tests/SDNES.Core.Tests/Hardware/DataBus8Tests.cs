@@ -84,6 +84,25 @@ public sealed class DataBus8Tests
     }
 
     [TestMethod]
+    public void SelectedDriverRetentionCannotRefreshAnUnresolvedBit()
+    {
+        var bus = new DataBus8(initialRetainedValue: 0xA0);
+        DataBusDriver rom = bus.ConnectDriver();
+        DataBusDriver controller = bus.ConnectDriver();
+        rom.Drive(0, 3);
+        controller.Drive(3, 3);
+        bus.Resolve(lowDominantConflictMask: 1);
+        Assert.AreEqual((byte)3, bus.ConflictMask);
+        Assert.AreEqual((byte)0xFD, bus.KnownMask);
+
+        bus.RetainCompletedTransfer(controller.DrivenValue, controller.KnownMask);
+        rom.Release();
+        controller.Release();
+        bus.Resolve();
+        Assert.AreEqual((byte)0xA1, bus.Value);
+    }
+
+    [TestMethod]
     public void QualifiedLowDominancePreservesConflictForInspection()
     {
         var bus = new DataBus8(initialRetainedValue: 0);

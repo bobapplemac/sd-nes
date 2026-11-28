@@ -31,8 +31,18 @@ internal sealed partial class CpuCore
 
     public void SampleInterruptLines(bool nmiN, bool irqN)
     {
+        SampleNmiPin(nmiN);
+        SampleIrqPin(irqN);
+    }
+
+    public void SampleNmiPin(bool nmiN)
+    {
         nmiEdgePending |= previousNmiN && !nmiN;
         previousNmiN = nmiN;
+    }
+
+    public void SampleIrqPin(bool irqN)
+    {
         irqLevelSampled = !irqN;
     }
 

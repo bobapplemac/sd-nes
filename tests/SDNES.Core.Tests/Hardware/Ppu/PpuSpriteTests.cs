@@ -35,6 +35,160 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    public void OamAddressWriteTraceDistinguishesTheThreePossibleEarlyAddressSources()
+    {
+        byte[] prg = new byte[16384];
+        byte[] program = [0xA9, 0x10, 0x8D, 0x03, 0x20, 0x4C, 0x05, 0x80];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var fixture = new PpuFixture(prgRom: prg);
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0x40);
+        fixture.WriteRegister(2, 0x30);
+        fixture.Board.Cpu.SampleResetLine();
+
+        bool sampledOpen = false;
+        bool sampledWriteDrive = false;
+        for (int edge = 0; edge < 512; edge++)
+        {
+            fixture.Board.StepClockEdge();
+            if (fixture.Board.CpuAddress.Value == 0x2003 && !fixture.Board.CpuRead.Value
+                && !fixture.Board.PpuCpuChipSelectN.Value)
+            {
+                if (!sampledOpen)
+                {
+                    Assert.AreEqual((byte)0x40, fixture.Ppu.OamAddress);
+                    Assert.AreEqual((byte)0x30, fixture.Ppu.CpuIoLatchValue);
+                    Assert.AreEqual((byte)0x20, fixture.Board.CpuData.Value);
+                    Assert.AreEqual((byte)0, fixture.Board.CpuData.DrivenMask);
+                    sampledOpen = true;
+                }
+                if (fixture.Board.CpuData.DrivenMask == 0xFF)
+                {
+                    Assert.AreEqual((byte)0x10, fixture.Board.CpuData.Value);
+                    Assert.AreEqual((byte)0x40, fixture.Ppu.OamAddress);
+                    sampledWriteDrive = true;
+                }
+            }
+            else if (sampledWriteDrive)
+            {
+                Assert.AreEqual((byte)0x10, fixture.Ppu.OamAddress);
+                return;
+            }
+        }
+        Assert.Fail("The board did not complete the selected OAMADDR write.");
+    }
+
+    [TestMethod]
+    public void ResumedSpriteAttributeLoadUsesThePreviouslyLatchedPrimaryOamByte()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0);
+        foreach (byte value in new byte[] { 0, 0x05, 0, 0x20 })
+            fixture.WriteRegister(4, value);
+        fixture.WriteRegister(3, 0x0A);
+        fixture.WriteRegister(4, 0x80);
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + 257);
+
+        Assert.AreEqual((0, 257), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        fixture.WriteRegister(1, 0);
+        fixture.WriteRegister(3, 0x0A); // Primary address in row 1, shared with the held secondary entry.
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0x80, fixture.ReadRegister(4));
+
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0x05, fixture.ReadRegister(4));
+        fixture.AdvanceDots(2);
+        Assert.AreEqual((0, 261), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        Assert.AreEqual(7, fixture.Board.PpuMemoryAddress.Value & 7);
+    }
+
+    [TestMethod]
+    [DataRow(164, 1)]
+    [DataRow(165, 5)]
+    [DataRow(288, 0)]
+    public void CpuRenderDisableAffectsWhereTheNextOamDmaStarts(
+        int cpuStartDot, int expectedPrimaryAdvance)
+    {
+        byte[] prg = new byte[16384];
+        byte[] program =
+        [
+            0xA9, 0, 0x8D, 0x01, 0x20,       // LDA #0 / STA $2001
+            0xA9, 0x82, 0x8D, 0x14, 0x40,    // LDA #$82 / STA $4014
+            0x4C, 0x0A, 0x80
+        ];
+        program.CopyTo(prg, 0);
+        prg[0x0200] = 0xA5;
+        prg[0x3FFD] = 0x80;
+        var fixture = new PpuFixture(prgRom: prg);
+        fixture.AdvanceDots(261 * 341 + 1);
+        for (int sprite = 0; sprite < 64; sprite++)
+        {
+            fixture.WriteRegister(3, (byte)(sprite * 4));
+            fixture.WriteRegister(4, 0xFF);
+        }
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + cpuStartDot);
+        fixture.Board.Cpu.SampleResetLine();
+
+        byte addressBeforeDisable = fixture.Ppu.OamAddress;
+        for (int edge = 0; edge < 1200 && fixture.Ppu.RenderingEnabled; edge++)
+        {
+            addressBeforeDisable = fixture.Ppu.OamAddress;
+            fixture.Board.StepClockEdge();
+        }
+        Assert.IsFalse(fixture.Ppu.RenderingEnabled);
+        Assert.AreEqual(expectedPrimaryAdvance != 0, fixture.Ppu.Dot is >= 65 and <= 256);
+        Console.WriteLine($"Disable at {fixture.Ppu.Scanline}:{fixture.Ppu.Dot} with OAMADDR 0x{addressBeforeDisable:X2} -> 0x{fixture.Ppu.OamAddress:X2}.");
+        byte firstDmaDestination = unchecked((byte)(addressBeforeDisable + expectedPrimaryAdvance));
+        Assert.AreEqual(firstDmaDestination, fixture.Ppu.OamAddress);
+
+        byte firstDmaByte = (firstDmaDestination & 3) == 2 ? (byte)0xA1 : (byte)0xA5;
+        Assert.AreNotEqual(firstDmaByte, fixture.Ppu.ReadPhysicalOam(firstDmaDestination));
+        for (int edge = 0; edge < 1200 && fixture.Ppu.ReadPhysicalOam(firstDmaDestination) != firstDmaByte; edge++)
+            fixture.Board.StepClockEdge();
+
+        Assert.AreEqual(firstDmaByte, fixture.Ppu.ReadPhysicalOam(firstDmaDestination));
+        Assert.AreEqual(unchecked((byte)(firstDmaDestination + 1)), fixture.Ppu.OamAddress);
+    }
+
+    [TestMethod]
+    [DataRow(66, (byte)2, (byte)0xFF, (byte)0xE3, (byte)0x7A)]
+    [DataRow(67, (byte)3, (byte)0x35, (byte)0x35, (byte)0x7A)]
+    public void BlankingAPartialSpriteCopyFinishesAnInFlightEvenDot(
+        int blankAfterDot, byte primaryOnBlank, byte storedTileOnBlank, byte resumedTile, byte resumedAttributes)
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(3, 0);
+        foreach (byte value in new byte[] { 0x00, 0x35, 0xE3, 0x7A, 0xFF })
+            fixture.WriteRegister(4, value);
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + blankAfterDot);
+
+        Assert.AreEqual((0, blankAfterDot), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual((byte)1, fixture.Ppu.OamAddress);
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(72 - fixture.Ppu.Dot);
+        Assert.AreEqual(primaryOnBlank, fixture.Ppu.OamAddress);
+        Assert.AreEqual((byte)0, fixture.Ppu.ReadPhysicalSecondaryOam(0));
+        Assert.AreEqual(storedTileOnBlank, fixture.Ppu.ReadPhysicalSecondaryOam(1));
+
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(blankAfterDot == 66 ? 6 : 4);
+        byte[] copied = Enumerable.Range(0, 4).Select(fixture.Ppu.ReadPhysicalSecondaryOam).ToArray();
+        CollectionAssert.AreEqual(new byte[] { 0, resumedTile, resumedAttributes, 0xFF }, copied);
+        Assert.AreEqual((byte)4, fixture.Ppu.OamAddress);
+    }
+
+    [TestMethod]
     public void OamDataAlternatesBetweenPrimaryAndSecondaryAfterEvaluationWraps()
     {
         const byte lastRejectedSpriteY = 0xE3;
@@ -105,9 +259,132 @@ public sealed partial class PpuRegisterAndTimingTests
     }
 
     [TestMethod]
+    [DataRow(267, (byte)0)]
+    [DataRow(268, (byte)0x81)]
+    public void SpriteFetchRetainsItsSecondaryOamAddressDuringForcedBlank(int blankAfterDot, byte initialOamRead)
+    {
+        PpuFixture fixture = PrepareEightSpritesForEvaluation();
+        fixture.AdvanceDots(9 * 341 - fixture.Ppu.Dot + blankAfterDot);
+        Assert.AreEqual((8, blankAfterDot), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(initialOamRead, fixture.ReadRegister(4));
+
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(18);
+        fixture.WriteRegister(1, 0x18);
+        fixture.AdvanceDots(324 - fixture.Ppu.Dot);
+
+        Assert.AreEqual((byte)7, fixture.Ppu.ReadPhysicalSecondaryOam(24));
+        Assert.AreEqual((byte)7, fixture.ReadRegister(4));
+    }
+
+    [TestMethod]
+    [DataRow(false, (byte)0x80)]
+    [DataRow(true, (byte)1)]
+    public void SecondaryOamFillInhibitsFetchIncrementsUntilTheEvaluationReset(
+        bool blankTheEvaluationReset, byte expectedOamRead)
+    {
+        PpuFixture fixture = PrepareEightSpritesForEvaluation();
+        fixture.AdvanceDots(9 * 341 - fixture.Ppu.Dot + 254);
+        if (blankTheEvaluationReset)
+        {
+            fixture.WriteRegister(1, 0);
+            fixture.AdvanceDots(2);
+            fixture.WriteRegister(1, 0x18);
+        }
+        fixture.AdvanceDots(260 - fixture.Ppu.Dot);
+        Assert.AreEqual((8, 260), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(expectedOamRead, fixture.ReadRegister(4));
+    }
+
+    [TestMethod]
+    public void VisibleSpriteFetchUsesFrozenSecondaryYForThePatternRow()
+    {
+        PpuFixture fixture = PrepareEightSpritesForEvaluation();
+        fixture.AdvanceDots(9 * 341 - fixture.Ppu.Dot + 254);
+        Assert.AreEqual((8, 254), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+
+        // Blanking covers the evaluation reset, so the full secondary address stays at zero.
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(1);
+        fixture.WriteRegister(3, 3); // Select a distinct primary byte in the same OAM row.
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((byte)0x80, fixture.Ppu.OamDataLatch);
+        Assert.AreEqual((byte)1, fixture.Ppu.ReadPhysicalSecondaryOam(0));
+        fixture.WriteRegister(1, 0x18);
+        fixture.AdvanceDots(5);
+
+        Assert.AreEqual((8, 261), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        // The frozen byte supplies tile 1 and Y=1, so line 8 fetches row 7.
+        Assert.AreEqual((ushort)0x0017, fixture.Board.PpuMemoryAddress.Value);
+    }
+
+    private static PpuFixture PrepareEightSpritesForEvaluation()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        for (int sprite = 0; sprite < 64; sprite++)
+        {
+            fixture.WriteRegister(3, (byte)(sprite * 4));
+            fixture.WriteRegister(4, sprite < 8 ? (byte)(sprite + 1) : byte.MaxValue);
+            fixture.WriteRegister(4, 0);
+            fixture.WriteRegister(4, 0);
+            fixture.WriteRegister(4, (byte)(0x80 + sprite));
+        }
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x18);
+        return fixture;
+    }
+
+    [TestMethod]
+    [DataRow(8, 4)]
+    [DataRow(88, 4)]
+    [DataRow(263, 3)]
+    [DataRow(323, 0)]
+    public void PreRenderOamHandoffCopiesTheCurrentPrimaryRowToTheRetainedSecondaryRow(
+        int blankAfterDot, int destinationRow)
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        for (int sprite = 0; sprite < 64; sprite++)
+        {
+            fixture.WriteRegister(3, (byte)(sprite * 4));
+            fixture.WriteRegister(4, sprite == 1 ? (byte)0 : (byte)0xFF);
+        }
+        byte[] sourcePrimaryRow = [0xA5, 0xB1, 0xE3, 0x55, 0xD7, 0xC2, 0x60, 0x64];
+        fixture.WriteRegister(3, 0x10);
+        foreach (byte value in sourcePrimaryRow)
+            fixture.WriteRegister(4, value);
+        fixture.WriteRegister(3, 0);
+        fixture.WriteRegister(1, 0x08);
+
+        fixture.AdvanceDots(341 - fixture.Ppu.Dot + blankAfterDot);
+        Assert.AreEqual((0, blankAfterDot), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        fixture.WriteRegister(1, 0);
+        fixture.AdvanceDots(241 * 341 + 2 - blankAfterDot);
+        Assert.AreEqual((241, 2), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        fixture.WriteRegister(3, 0x13);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots((261 - 241) * 341 - 3);
+        Assert.AreEqual((260, 340), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        int destinationAddress = destinationRow * 8;
+        Assert.AreEqual((byte)0xFF, fixture.Ppu.ReadPhysicalOam(destinationAddress));
+        byte sourceSecondaryByte = fixture.Ppu.ReadPhysicalSecondaryOam(2);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((261, 0), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        for (int byteInRow = 0; byteInRow < sourcePrimaryRow.Length; byteInRow++)
+        {
+            Assert.AreEqual(sourcePrimaryRow[byteInRow], fixture.Ppu.ReadPhysicalOam(destinationAddress + byteInRow));
+            Assert.AreEqual(sourcePrimaryRow[byteInRow], fixture.Ppu.ReadPhysicalOam(0x10 + byteInRow));
+        }
+        Assert.AreEqual(sourceSecondaryByte, fixture.Ppu.ReadPhysicalSecondaryOam(destinationRow));
+    }
+
+    [TestMethod]
     [DataRow(338)]
     [DataRow(340)]
-    public void ForcedBlankingOnEitherSideOfDot339ExposesTheCurrentSpriteCounterGate(int disableAfterDot)
+    public void Dot339CountdownRequestSurvivesBlankingOnTheNextLine(int disableAfterDot)
     {
         const int spriteX = 128;
         const int blankedVisibleDots = 16;
@@ -134,9 +411,7 @@ public sealed partial class PpuRegisterAndTimingTests
             }
         }
 
-        // The baseline currently pauses X countdown while rendering is masked.
-        // Keep the two inputs distinct for the pending dot-339 gate decision.
-        Assert.AreEqual(spriteX + blankedVisibleDots, firstSpritePixel);
+        Assert.AreEqual(disableAfterDot < 339 ? blankedVisibleDots : spriteX, firstSpritePixel);
     }
 
     [TestMethod]
@@ -198,6 +473,16 @@ public sealed partial class PpuRegisterAndTimingTests
         Assert.AreEqual((byte)0x17, fixture.Ppu.ReadPhysicalSecondaryOam(29));
         fixture.AdvanceDots(2);
         Assert.IsTrue(fixture.Ppu.SpriteOverflow);
+        Assert.AreEqual(0, fixture.ReadRegister(2) & 0x20);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(0x20, fixture.ReadRegister(2) & 0x20);
+
+        fixture.Board.Reset.RequestWarmReset();
+        fixture.Board.AdvanceSharedResetAtCpuBoundary();
+        fixture.Ppu.SampleResetLine();
+        fixture.Board.AdvanceSharedResetAtCpuBoundary();
+        fixture.Ppu.SampleResetLine();
+        Assert.AreEqual(0, fixture.ReadRegister(2) & 0x20);
     }
 
     [TestMethod]
@@ -260,11 +545,98 @@ public sealed partial class PpuRegisterAndTimingTests
         Assert.AreEqual(new DigitalPixel(0, 1, 0x27, 0), fixture.Ppu.PixelAtThisEdge);
     }
 
-    private static PpuFixture SpriteFixture(byte x, byte attributes, byte mask, bool overlap = false)
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void PreRenderYComparisonUsesTheSelectedSecondaryByteWhenRenderingResumes(
+        bool shortenedFrame, bool resumeOnFirstFetch)
+    {
+        byte[] chr = new byte[8192];
+        chr[0x15] = 0xC0; // Two opaque pixels in row 5 of tile 1.
+        var fixture = new PpuFixture(chrRom: chr);
+        fixture.AdvanceDots(261 * 341 + 1);
+        byte[] oam = OffscreenOam();
+        oam[0] = 0;
+        oam[1] = 1;
+        oam[2] = 0;
+        oam[3] = 8;
+        LoadPrimaryOam(fixture, oam);
+        WritePpuByte(fixture, 0x3F00, 0x0F);
+        WritePpuByte(fixture, 0x3F11, 0x25);
+        for (int dot = 0; dot <= 2 * 262 * 341; dot++)
+        {
+            if (fixture.Ppu.Scanline == 0 && fixture.Ppu.Dot == 0 && fixture.Ppu.OddFrame == shortenedFrame)
+                break;
+            fixture.AdvanceDots(1);
+        }
+        Assert.AreEqual((0, 0, shortenedFrame), (fixture.Ppu.Scanline, fixture.Ppu.Dot, fixture.Ppu.OddFrame));
+
+        fixture.WriteRegister(1, 0x14);
+        fixture.AdvanceDots(256);
+        Assert.AreEqual((byte)1, fixture.Ppu.ReadPhysicalSecondaryOam(1));
+        fixture.WriteRegister(1, 0); // Preserve the evaluated row across forced blank.
+        fixture.AdvanceDots(261 * 341 - (resumeOnFirstFetch ? 0 : 1));
+        Assert.AreEqual((261, resumeOnFirstFetch ? 256 : 255, shortenedFrame),
+            (fixture.Ppu.Scanline, fixture.Ppu.Dot, fixture.Ppu.OddFrame));
+        fixture.WriteRegister(3, 4); // Primary $FF differs from the selected secondary Y of $00.
+        fixture.WriteRegister(1, 0x14);
+
+        fixture.AdvanceDots(261 - fixture.Ppu.Dot);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        // D43's Y comparison path uses secondary OAM. The earlier primary-byte
+        // assumption predicted $0FF0/$0FF8 and no pixels on the same-dot resume.
+        Assert.AreEqual((ushort)0x0015, fixture.Board.PpuMemoryAddress.Value);
+        fixture.AdvanceDots(1);
+        Assert.IsFalse(fixture.Board.PpuReadN.Value);
+        Assert.AreEqual((byte)0xC0, fixture.Board.PpuAddressData.Value);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((ushort)0x001D, fixture.Board.PpuMemoryAddress.Value);
+
+        while (fixture.Ppu.Scanline != 0)
+            fixture.AdvanceDots(1);
+        List<byte> spritePixels = [];
+        for (int dot = 1; dot <= 16; dot++)
+        {
+            fixture.AdvanceDots(1);
+            if (fixture.Ppu.PixelAtThisEdge is { Color: 0x25 } pixel)
+                spritePixels.Add(pixel.X);
+        }
+        byte[] expectedPixels = [shortenedFrame ? (byte)0 : (byte)8, 9];
+        CollectionAssert.AreEqual(expectedPixels, spritePixels);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AbortingSpritePatternFetchPreservesTheUnshiftedPixel(bool abortFetch)
+    {
+        var fixture = SpriteFixture(255, attributes: 0, mask: 0x14, firstRowPattern: 0xC0);
+        fixture.AdvanceDots((341 - fixture.Ppu.Dot) + 341 + 256);
+        Assert.AreEqual((1, 256), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(new DigitalPixel(255, 1, 0x25, 0), fixture.Ppu.PixelAtThisEdge);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(257, fixture.Ppu.Dot);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        if (abortFetch)
+            fixture.WriteRegister(1, 0);
+
+        fixture.AdvanceDots(338 - 257);
+        if (abortFetch)
+            fixture.WriteRegister(1, 0x14);
+
+        fixture.AdvanceDots(4);
+        Assert.AreEqual((2, 1), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.AreEqual(new DigitalPixel(0, 2, abortFetch ? (byte)0x25 : (byte)0x0F, 0), fixture.Ppu.PixelAtThisEdge);
+    }
+
+    private static PpuFixture SpriteFixture(byte x, byte attributes, byte mask, bool overlap = false, byte firstRowPattern = 0x80)
     {
         byte[] chr = new byte[8192];
         Array.Fill(chr, byte.MaxValue, 0, 8); // Opaque background tile zero on each row.
-        chr[0x10] = 0x80;
+        chr[0x10] = firstRowPattern;
         var fixture = new PpuFixture(chrRom: chr);
         fixture.AdvanceDots(261 * 341 + 1);
         byte[] oam = OffscreenOam();

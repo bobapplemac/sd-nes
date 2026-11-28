@@ -223,16 +223,142 @@ public sealed partial class PpuRegisterAndTimingTests
         Assert.AreEqual((byte)0, fixture.ReadRegister(0, sampleTransition: 2_858_944));
     }
 
+    [TestMethod]
+    public void ControlWriteLatchesTheFirstFullyDrivenByteOncePerSelect()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(89_342);
+        fixture.CheckControlWriteWindow();
+    }
+
+    [TestMethod]
+    public void ResetCancelsASelectedControlWriteBeforeItsDataIsDriven()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(89_342);
+        fixture.CheckResetCancelsControlWrite();
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ControlWriteSuppliesHorizontalNametableToTheDot257CopyOnlyWhenAlreadyLatched(bool writeBeforeCopy)
+    {
+        var fixture = new PpuFixture(mirroring: NametableMirroring.Vertical);
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(255);
+        Assert.AreEqual(256, fixture.Ppu.Dot);
+
+        if (writeBeforeCopy)
+            fixture.WriteRegister(0, 0x01);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(257, fixture.Ppu.Dot);
+        Assert.AreEqual(writeBeforeCopy ? 0x0400 : 0, fixture.Ppu.CurrentVramAddress & 0x0400);
+        if (!writeBeforeCopy)
+            fixture.WriteRegister(0, 0x01);
+
+        Assert.AreEqual(0x0400, fixture.Ppu.TemporaryVramAddress & 0x0400);
+        Assert.AreEqual(writeBeforeCopy ? 0x0400 : 0, fixture.Ppu.CurrentVramAddress & 0x0400);
+
+        fixture.AdvanceDots(64);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        Assert.AreEqual(writeBeforeCopy ? 0x0400 : 0, fixture.Board.PpuMemoryAddress.Value & 0x0400);
+        Assert.AreEqual(writeBeforeCopy, fixture.Board.CiramA10.Value);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ControlWriteSelectsPatternBankOnlyWhenAlreadyLatchedAtAddressPhase(bool writeBeforeAddress)
+    {
+        byte[] chr = new byte[8192];
+        chr[0x0000] = 0x5A;
+        chr[0x1000] = 0xA5;
+        var fixture = new PpuFixture(chrRom: chr);
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(323);
+        Assert.AreEqual(324, fixture.Ppu.Dot);
+
+        if (writeBeforeAddress)
+            fixture.WriteRegister(0, 0x10);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(325, fixture.Ppu.Dot);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        ushort expectedAddress = writeBeforeAddress ? (ushort)0x1000 : (ushort)0x0000;
+        Assert.AreEqual(expectedAddress, fixture.Board.PpuMemoryAddress.Value);
+        if (!writeBeforeAddress)
+            fixture.WriteRegister(0, 0x10);
+
+        fixture.AdvanceDots(1);
+        Assert.IsFalse(fixture.Board.PpuReadN.Value);
+        Assert.AreEqual(expectedAddress, fixture.Board.PpuMemoryAddress.Value);
+        Assert.AreEqual(writeBeforeAddress ? (byte)0xA5 : (byte)0x5A, fixture.Board.PpuAddressData.Value);
+    }
+
+    [TestMethod]
+    [DataRow(256, 257, 0x01, 0x0400)]
+    [DataRow(257, 257, 0x01, 0)]
+    [DataRow(324, 325, 0x10, 0x1000)]
+    [DataRow(325, 325, 0x10, 0)]
+    public void BoardResolvesControlWriteDataAroundARasterBoundary(
+        int expectedWriteDataDot, int rasterBoundaryDot, int controlByte, int expectedAddressBits)
+    {
+        byte[] prg = new byte[16384];
+        byte[] program = [0xA9, (byte)controlByte, 0x8D, 0x00, 0x20, 0x4C, 0x05, 0x80];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var fixture = new PpuFixture(prgRom: prg);
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(341 + expectedWriteDataDot - 38); // Start the CPU on visible scanline 0.
+        fixture.Board.Cpu.SampleResetLine();
+        bool sawRasterBoundary = false;
+        bool sawSelectedWriteData = false;
+        bool sawWriteClose = false;
+        for (int transition = 0; transition < 340; transition++)
+        {
+            fixture.Board.StepClockEdge();
+            if (!sawSelectedWriteData && fixture.Board.CpuAddress.Value == 0x2000 && !fixture.Board.CpuRead.Value
+                && !fixture.Board.PpuCpuChipSelectN.Value && fixture.Board.CpuData.DrivenMask == byte.MaxValue)
+            {
+                Assert.AreEqual(expectedWriteDataDot, fixture.Ppu.Dot);
+                Assert.AreEqual(12, fixture.Board.Cpu.CpuCyclePhase);
+                Assert.AreEqual((byte)controlByte, fixture.Ppu.Control);
+                sawSelectedWriteData = true;
+            }
+            if (!sawRasterBoundary && fixture.Ppu.Dot == rasterBoundaryDot)
+            {
+                if (rasterBoundaryDot == 257)
+                    Assert.AreEqual(expectedAddressBits, fixture.Ppu.CurrentVramAddress & 0x0400);
+                else
+                    Assert.AreEqual(expectedAddressBits, fixture.Board.PpuMemoryAddress.Value & 0x1000);
+                sawRasterBoundary = true;
+            }
+            if (sawSelectedWriteData && fixture.Board.PpuCpuChipSelectN.Value)
+            {
+                Assert.AreEqual(0, fixture.Board.Cpu.CpuCyclePhase);
+                Assert.IsTrue(sawRasterBoundary);
+                sawWriteClose = true;
+                break;
+            }
+        }
+        Assert.IsTrue(sawRasterBoundary && sawSelectedWriteData && sawWriteClose);
+    }
+
     private sealed class PpuFixture
     {
         private readonly DataBusDriver cpuDataDriver;
         public Motherboard Board { get; }
         public Rp2C02G Ppu => Board.Ppu;
 
-        public PpuFixture(int startupOffset = 0, byte[]? chrRom = null)
+        public PpuFixture(int startupOffset = 0, byte[]? chrRom = null, NametableMirroring mirroring = NametableMirroring.Horizontal, byte[]? prgRom = null)
         {
             var cartridge = NromCartridge.Create(
-                NromVariant.Nrom128, NametableMirroring.Horizontal, new byte[16384], chrRom ?? new byte[8192]);
+                NromVariant.Nrom128, mirroring, prgRom ?? new byte[16384], chrRom ?? new byte[8192]);
             Board = new Motherboard(cartridge, ppuStartupOffset: startupOffset);
             cpuDataDriver = Board.CpuData.ConnectDriver();
             Board.AdvanceSharedResetAtCpuBoundary();
@@ -257,6 +383,60 @@ public sealed partial class PpuRegisterAndTimingTests
             Ppu.DriveNmiPin();
         }
 
+        public void CheckControlWriteWindow()
+        {
+            cpuDataDriver.Drive(0x83);
+            Board.CpuData.Resolve();
+            Board.CpuData.RetainCompletedTransfer();
+            cpuDataDriver.Release();
+            Board.CpuData.Resolve();
+
+            SelectRegister(0, read: false);
+            Ppu.LatchSelectedControlWrite();
+            Assert.AreEqual((byte)0, Ppu.Control);
+
+            cpuDataDriver.Drive(0x80, 0x80);
+            Board.CpuData.Resolve();
+            Ppu.LatchSelectedControlWrite();
+            Assert.AreEqual((byte)0, Ppu.Control);
+
+            cpuDataDriver.Drive(0x81);
+            Board.CpuData.Resolve();
+            Ppu.LatchSelectedControlWrite();
+            Assert.AreEqual((byte)0x81, Ppu.Control);
+            Assert.AreEqual((ushort)0x0400, Ppu.TemporaryVramAddress);
+
+            cpuDataDriver.Drive(0x02);
+            Board.CpuData.Resolve();
+            Ppu.LatchSelectedControlWrite();
+            DeselectRegister();
+            Assert.AreEqual((byte)0x81, Ppu.Control);
+
+            WriteRegister(0, 0x02);
+            Assert.AreEqual((byte)0x02, Ppu.Control);
+            Assert.AreEqual((ushort)0x0800, Ppu.TemporaryVramAddress);
+        }
+
+        public void CheckResetCancelsControlWrite()
+        {
+            SelectRegister(0, read: false);
+            Board.Reset.RequestWarmReset();
+            Board.AdvanceSharedResetAtCpuBoundary();
+            Ppu.SampleResetLine();
+
+            cpuDataDriver.Drive(0x80);
+            Board.CpuData.Resolve();
+            Ppu.LatchSelectedControlWrite();
+            Assert.AreEqual((byte)0, Ppu.Control);
+
+            DeselectRegister();
+            cpuDataDriver.Release();
+            Board.CpuData.Resolve();
+            Board.AdvanceSharedResetAtCpuBoundary();
+            Ppu.SampleResetLine();
+            Assert.AreEqual((byte)0, Ppu.Control);
+        }
+
         public void SetVramAddress(ushort address)
         {
             WriteRegister(6, (byte)(address >> 8));
@@ -269,9 +449,23 @@ public sealed partial class PpuRegisterAndTimingTests
             SelectRegister(register, read: false);
             cpuDataDriver.Drive(data);
             Board.CpuData.Resolve();
+            Ppu.LatchSelectedControlWrite();
             DeselectRegister();
             cpuDataDriver.Release();
             Board.CpuData.Resolve();
+        }
+
+        public byte ReadRegisterAcrossDots(byte register, int dots)
+        {
+            SelectRegister(register, read: true);
+            Board.CpuData.Resolve();
+            byte openingSample = Board.CpuData.Value;
+            AdvanceDots(dots);
+            Board.CpuData.Resolve();
+            Assert.AreEqual(openingSample, Board.CpuData.Value);
+            DeselectRegister();
+            Board.CpuData.Resolve();
+            return openingSample;
         }
 
         public byte ReadRegister(byte register, ulong? sampleTransition = null)

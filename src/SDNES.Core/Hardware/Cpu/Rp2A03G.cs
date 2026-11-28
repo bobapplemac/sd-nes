@@ -43,7 +43,7 @@ internal sealed partial class Rp2A03G(
     public bool DmaGetCycle { get; private set; } = true;
     public byte InternalRetainedData => internalRetainedData;
 
-    public void ClockCpuOnMasterEdge()
+    public void ClockCpuOnMasterEdge(bool wramDrivingOamRead = false)
     {
         if (masterClock.Value == previousMasterClockLevel)
             return;
@@ -53,10 +53,13 @@ internal sealed partial class Rp2A03G(
         CpuCycleBoundary = CpuCyclePhase == 0;
         ExternalTransferCompleted = false;
 
+        if (resetN.Value && CpuCyclePhase == 17)
+            Core.SampleNmiPin(nmiN.Value);
+
         if (!CpuCycleBoundary || !resetN.Value)
             return;
 
-        CompleteCpuCycle();
+        CompleteCpuCycle(wramDrivingOamRead);
         DmaGetCycle = !DmaGetCycle;
         Apu.ClockCpuBoundary(DmaGetCycle);
         SelectCpuBusOwner();
@@ -120,13 +123,13 @@ internal sealed partial class Rp2A03G(
             dataDriver.Release();
     }
 
-    private void CompleteCpuCycle()
+    private void CompleteCpuCycle(bool wramDrivingOamRead)
     {
         bool irqN = cartridgeIrqN.Value && !Apu.Status.FrameInterruptRequested && !Apu.Dmc.InterruptRequested;
-        Core.SampleInterruptLines(nmiN.Value, irqN);
+        Core.SampleIrqPin(irqN);
         if (busOwner != CpuBusOwner.Core)
         {
-            CompleteHeldOrDmaCycle();
+            CompleteHeldOrDmaCycle(wramDrivingOamRead);
             return;
         }
 

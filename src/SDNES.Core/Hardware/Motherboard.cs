@@ -90,15 +90,21 @@ internal sealed class Motherboard
     public void StepClockEdge()
     {
         Oscillator.AdvanceMasterTransition();
-        Cpu.ClockCpuOnMasterEdge();
+        bool wramDrivingOamRead = !WramChipEnableN.Value && Cpu.OamDmaReading;
+        bool retainControllerBits = Cartridge is not null && !CartridgeRomSelectN.Value && Cpu.DmaControllerReadOverlap;
+        ControllerReadBuffer? selectedController = retainControllerBits
+            ? ControllerRead1N.Value ? controller2ReadBuffer : controller1ReadBuffer : null;
+        Cpu.ClockCpuOnMasterEdge(wramDrivingOamRead);
         Ppu.ClockPpuOnMasterEdge();
         if (Cpu.ExternalTransferCompleted)
-            CpuData.RetainCompletedTransfer();
+            CpuData.RetainCompletedTransfer(selectedController?.DrivenValue ?? 0, selectedController?.KnownMask ?? 0);
 
         Cpu.DriveCpuBusPins();
         // /CS can start a PPU register access at the same timestamp as a raster dot.
         SettleCpuMemoryPins();
         Ppu.AdvanceDot();
+        if (Ppu.DriveLiveSpriteStatusBits())
+            ResolveCpuDataPins();
         Ppu.DriveMemoryPins();
         SettlePpuMemoryPins();
 
@@ -130,14 +136,40 @@ internal sealed class Motherboard
         controller1ReadBuffer.DriveCpuDataPins();
         controller2ReadBuffer.DriveCpuDataPins();
 
+        ResolveCpuDataPins();
+        Ppu.LatchSelectedControlWrite();
+    }
+
+    private void ResolveCpuDataPins()
+    {
         bool nromWriteContention = Cartridge is not null && !CartridgeRomSelectN.Value && !CpuRead.Value;
-        bool dmaControllerContention = Cartridge is not null && !CartridgeRomSelectN.Value && Cpu.DmaControllerReadOverlap;
+        bool dmaControllerContention = Cpu.DmaControllerReadOverlap &&
+            ((Cartridge is not null && !CartridgeRomSelectN.Value) || (!WramChipEnableN.Value && Cpu.OamDmaReading));
         CpuData.Resolve(nromWriteContention ? byte.MaxValue : dmaControllerContention ? (byte)0x1F : (byte)0);
     }
+
+    private ulong? ppuOverlapCaptureEdge;
+    private bool ppuReadWasActive;
 
     public void SettlePpuMemoryPins()
     {
         Cartridge?.DriveNametableAndChrSelectPins();
+        bool readWasAlreadyDrivingData = ppuReadWasActive;
+        ppuReadWasActive = !PpuReadN.Value;
+        if (PpuAle.Value && !PpuReadN.Value)
+        {
+            if (ppuOverlapCaptureEdge != Oscillator.MasterTransition && Ppu.DotBoundary)
+            {
+                if (!readWasAlreadyDrivingData)
+                    SettlePpuDataDriveAtLatchedAddress();
+                ppuAddressLatch.LatchLowAddress();
+                ppuOverlapCaptureEdge = Oscillator.MasterTransition;
+            }
+
+            SettlePpuDataDriveAtLatchedAddress();
+            return;
+        }
+
         if (PpuAle.Value)
         {
             // A new address phase releases the previous memory drive. A closing write
@@ -150,6 +182,11 @@ internal sealed class Motherboard
             return;
         }
 
+        SettlePpuDataDriveAtLatchedAddress();
+    }
+
+    private void SettlePpuDataDriveAtLatchedAddress()
+    {
         DrivePpuAndCiramAddressBuses();
         Ciram.EvaluatePins();
         Cartridge?.ChrRom.EvaluatePins();

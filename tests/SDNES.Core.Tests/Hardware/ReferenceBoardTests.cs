@@ -171,14 +171,19 @@ public sealed class ReferenceBoardTests
         Assert.IsFalse(board.Ppu.SpriteZeroHit || board.Ppu.SpriteOverflow);
         Assert.IsTrue(board.M2.Value);
         Assert.IsFalse(board.PpuCpuChipSelectN.Value);
-        Assert.AreEqual(0x80, board.CpuData.Value & 0x80);
+        Assert.AreEqual(0x80, board.CpuData.Value & 0xE0);
+        Assert.AreEqual((byte)0x9E, board.CpuData.Value);
+        Assert.AreEqual((byte)0x9E, board.Ppu.CpuIoLatchValue);
+        Assert.AreEqual(byte.MaxValue, board.CpuData.KnownMask);
+        Assert.AreEqual(byte.MaxValue, board.CpuData.DrivenMask);
+        Assert.AreEqual((byte)0, board.CpuData.ConflictMask);
         byte dataAtDotClear = board.CpuData.Value;
 
         while (board.Oscillator.MasterTransition < cpuSampleEdge)
             board.StepClockEdge();
         Assert.IsFalse(board.M2.Value);
         Assert.IsTrue(board.PpuCpuChipSelectN.Value);
-        Assert.AreEqual(0x80, board.Cpu.Core.A & 0x80);
+        Assert.AreEqual((byte)0x9E, board.Cpu.Core.A);
         TestContext.WriteLine(
             $"Offset {ppuOffset}, select edge {readSelectEdge}, flag clear edge {clearEdge}, M2 fall edge {cpuSampleEdge}. " +
             $"Status at flag clear ${dataAtDotClear & 0xE0:X2}, CPU sample ${board.Cpu.Core.A & 0xE0:X2}.");
@@ -297,6 +302,38 @@ public sealed class ReferenceBoardTests
         Assert.AreEqual((byte)0x42, board.Wram.ReadPhysicalByte(0));
         Assert.AreEqual((byte)0x30, board.Ppu.ReadPhysicalPalette(0));
         Assert.IsFalse(board.Ppu.NmiEnabled);
+    }
+
+    [TestMethod]
+    [DataRow(16, 0)]
+    [DataRow(17, 1)]
+    public void OamDmaHoldsTheCoreWhileItsNmiPinKeepsSampling(int pulsePhase, int expectedHandlerCount)
+    {
+        byte[] prg = new byte[16384];
+        byte[] program = [0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80]; // Start OAM DMA, then loop.
+        program.CopyTo(prg, 0);
+        byte[] handler = [0xE6, 0x02, 0x40]; // INC $02 / RTI.
+        handler.CopyTo(prg, 0x100);
+        prg[0x3FFB] = 0x81;
+        prg[0x3FFD] = 0x80;
+        var board = new Motherboard(NromCartridge.Create(
+            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8192]));
+
+        bool pulsed = false;
+        for (int edge = 0; edge < 20_000; edge++)
+        {
+            if (!pulsed && board.Cpu.OamDmaReading && board.Cpu.CpuCyclePhase == pulsePhase - 1)
+            {
+                board.NmiN.Value = false;
+                pulsed = true;
+            }
+
+            board.StepClockEdge();
+        }
+
+        Assert.IsTrue(pulsed);
+        Assert.IsFalse(board.Cpu.CoreReadHeld);
+        Assert.AreEqual((byte)expectedHandlerCount, board.Wram.ReadPhysicalByte(2));
     }
 
     internal static NromCartridge CreateProgramCartridge()

@@ -46,6 +46,8 @@ The front panel and explorer can project an observed signal into hexadecimal tex
 
 The memory inspector takes one physical range from the machine API and organizes it into 16-byte rows at chip-local boundaries. The first and last rows contain only the requested bytes, and every row shares the page's session and settled edge. For example, a CPU write at the WRAM mirror `$180F` appears in the physical view at chip offset `$00F`. The logical address and transfer remain visible in the separate bus trace. [Memory page](../../src/SDNES.Presentation/PhysicalMemoryPage.cs) · [Mirror and active-rendering tests](../../tests/SDNES.Core.Tests/Frontend/PhysicalMemoryPageTests.cs)
 
+The portable workbench test for VAL-UI-004 closes one trace and one video reader during paced execution. Both remain drainable with their closed flag set. The surviving readers continue through the next scanline, and their records and the settled hardware state match a control machine stepped to the same edge. The workbench window lifetime check uses this same observation contract. [Reader-lifetime test](../../tests/SDNES.Core.Tests/Frontend/WorkbenchObservationTests.cs)
+
 ## Headless CLI
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.

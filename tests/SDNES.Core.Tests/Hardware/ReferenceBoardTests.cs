@@ -6,6 +6,8 @@ namespace SDNES.Core.Tests.Hardware;
 [TestClass]
 public sealed class ReferenceBoardTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(0)]
     [DataRow(2)]
@@ -24,6 +26,82 @@ public sealed class ReferenceBoardTests
             if (expectedDotBoundary)
                 Assert.AreEqual((edge - 24 - ppuOffset) / 8, board.Ppu.Dot);
         }
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    public void SelectedStatusReadCrossesPreRenderSpriteFlagClear(int ppuOffset)
+    {
+        byte[] prg = new byte[16_384];
+        byte[] program =
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB, // BIT $2002 / BPL, wait through full frames.
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0x2C, 0x02, 0x20, 0x10, 0xFB,
+            0xA9, 0x1E, 0x8D, 0x01, 0x20, // Enable sprites and background, including the left edge.
+            0x4C, 0x19, 0x80              // JMP $8019
+        ];
+        program.CopyTo(prg, 0);
+        byte[] statusRead = [0xAD, 0x02, 0x20]; // LDA $2002
+        statusRead.CopyTo(prg, 0x100);
+        prg[0x3FFD] = 0x80;
+        byte[] chr = new byte[8_192];
+        // Blank WRAM-backed nametables and cold OAM select opaque tile zero.
+        Array.Fill(chr, byte.MaxValue, 0, 8);
+        var board = new Motherboard(NromCartridge.Create(
+            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, chr), ppuStartupOffset: ppuOffset);
+
+        while (board.Oscillator.MasterTransition < 4_400_000
+            && !(board.Ppu.Scanline == 260 && board.Ppu.Dot == 300 && board.Ppu.DotBoundary && board.Ppu.SpriteZeroHit))
+            board.StepClockEdge();
+        Assert.IsTrue(board.Ppu.SpriteZeroHit && board.Ppu.SpriteOverflow && board.Ppu.Vblank);
+        Assert.AreEqual(260, board.Ppu.Scanline);
+        Assert.AreEqual(300, board.Ppu.Dot);
+
+        ulong clearEdge = board.Oscillator.MasterTransition + (341 - 300 + 1) * 8;
+        ulong cpuSampleEdge = clearEdge + (24 - clearEdge % 24);
+        ulong readSelectEdge = cpuSampleEdge - 15;
+        Assert.IsLessThan(clearEdge, readSelectEdge);
+
+        // Start the instruction on its opcode-cycle boundary. Its fourth cycle
+        // closes at cpuSampleEdge, while the PPU and motherboard keep normal clocks.
+        ulong opcodeCycleStart = cpuSampleEdge - 4 * 24;
+        while (board.Oscillator.MasterTransition < opcodeCycleStart)
+            board.StepClockEdge();
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x8100);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+
+        while (board.Oscillator.MasterTransition < readSelectEdge)
+            board.StepClockEdge();
+        Assert.AreEqual((ushort)0x2002, board.CpuAddress.Value);
+        Assert.IsTrue(board.CpuRead.Value && board.M2.Value);
+        Assert.IsFalse(board.PpuCpuChipSelectN.Value);
+        Assert.AreEqual(0xE0, board.CpuData.Value & 0xE0);
+        Assert.IsFalse(board.Ppu.Vblank);
+
+        while (board.Oscillator.MasterTransition < clearEdge)
+            board.StepClockEdge();
+        Assert.AreEqual(261, board.Ppu.Scanline);
+        Assert.AreEqual(1, board.Ppu.Dot);
+        Assert.IsFalse(board.Ppu.SpriteZeroHit || board.Ppu.SpriteOverflow);
+        Assert.IsTrue(board.M2.Value);
+        Assert.IsFalse(board.PpuCpuChipSelectN.Value);
+        Assert.AreEqual(0x80, board.CpuData.Value & 0x80);
+        byte dataAtDotClear = board.CpuData.Value;
+
+        while (board.Oscillator.MasterTransition < cpuSampleEdge)
+            board.StepClockEdge();
+        Assert.IsFalse(board.M2.Value);
+        Assert.IsTrue(board.PpuCpuChipSelectN.Value);
+        Assert.AreEqual(0x80, board.Cpu.Core.A & 0x80);
+        TestContext.WriteLine(
+            $"Offset {ppuOffset}, select edge {readSelectEdge}, flag clear edge {clearEdge}, M2 fall edge {cpuSampleEdge}. " +
+            $"Status at flag clear ${dataAtDotClear & 0xE0:X2}, CPU sample ${board.Cpu.Core.A & 0xE0:X2}.");
     }
 
     [TestMethod]

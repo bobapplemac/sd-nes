@@ -29,6 +29,86 @@ public sealed class ReferenceBoardTests
     }
 
     [TestMethod]
+    [DataRow(true, 0x00)]
+    [DataRow(true, 0x40)]
+    [DataRow(true, 0x80)]
+    [DataRow(true, 0xC0)]
+    [DataRow(false, 0x00)]
+    [DataRow(false, 0x40)]
+    [DataRow(false, 0x80)]
+    [DataRow(false, 0xC0)]
+    public void ApuResetRestartsAtFirstGetAndRetainsWarmFrameControl(bool resetReleaseStartsOnGet, int frameControl)
+    {
+        byte[] prg = new byte[16_384];
+        byte[] program =
+        [
+            0xA5, 0x00, 0xD0, 0x11,             // LDA $00 / BNE $8015. Skip programming on warm reset.
+            0xE6, 0x00,                         // INC $00. WRAM carries the boot marker.
+            0xA9, (byte)frameControl, 0x8D, 0x17, 0x40, // STA $4017
+            0xA9, 0x01, 0x8D, 0x15, 0x40,       // Enable pulse 1.
+            0xA9, 0x08, 0x8D, 0x03, 0x40,       // Load pulse 1 length with 254.
+            0x4C, 0x15, 0x80                    // JMP $8015
+        ];
+        program.CopyTo(prg, 0);
+        prg[0x3FFD] = 0x80;
+        var board = new Motherboard(NromCartridge.Create(
+            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8_192]),
+            resetReleaseStartsOnGet: resetReleaseStartsOnGet);
+        var apu = board.Cpu.Apu;
+        bool expectedFiveStep = (frameControl & 0x80) != 0;
+        bool expectedInhibit = (frameControl & 0x40) != 0;
+        int expectedAgeAtFirstFetch = resetReleaseStartsOnGet ? 7 : 6;
+
+        StepToEdge(24);
+        Assert.IsTrue(board.Reset.ResetN.Value);
+        Assert.AreEqual(resetReleaseStartsOnGet, board.Cpu.DmaGetCycle);
+        Assert.IsFalse(apu.FiveStepMode || apu.FrameIrqInhibited || apu.Status.FrameInterruptStatus);
+        Assert.AreEqual((byte)0, apu.Pulse1.Length.Value);
+        StepToEdge(24 + 7 * 24);
+        Assert.AreEqual((ushort)0x8000, board.CpuAddress.Value);
+        Assert.IsTrue(board.CpuRead.Value);
+        Assert.AreEqual(expectedAgeAtFirstFetch, apu.FrameSequenceAge);
+
+        // By the first frame IRQ opportunity the program has completed its register writes.
+        while (apu.FrameSequenceAge != 29828 && board.Oscillator.MasterTransition < 730_000)
+            board.StepClockEdge();
+        Assert.AreEqual(29828, apu.FrameSequenceAge);
+        Assert.AreEqual(expectedFiveStep, apu.FiveStepMode);
+        Assert.AreEqual(expectedInhibit, apu.FrameIrqInhibited);
+        Assert.IsGreaterThan((byte)0, apu.Pulse1.Length.Value);
+        Assert.AreEqual(!expectedFiveStep, apu.Status.FrameInterruptStatus);
+
+        board.Reset.RequestWarmReset();
+        ulong warmReleaseEdge = board.Oscillator.MasterTransition + 2 * 24;
+        StepToEdge(warmReleaseEdge - 24);
+        Assert.IsFalse(board.Reset.ResetN.Value);
+        StepToEdge(warmReleaseEdge);
+        Assert.IsTrue(board.Reset.ResetN.Value);
+        Assert.AreEqual(resetReleaseStartsOnGet, board.Cpu.DmaGetCycle);
+        Assert.IsFalse(apu.Status.FrameInterruptStatus || apu.Status.FrameInterruptRequested);
+        Assert.AreEqual((byte)0, apu.Pulse1.Length.Value);
+        StepToEdge(warmReleaseEdge + 7 * 24);
+        Assert.AreEqual((ushort)0x8000, board.CpuAddress.Value);
+        Assert.IsTrue(board.CpuRead.Value);
+        Assert.AreEqual(expectedAgeAtFirstFetch, apu.FrameSequenceAge);
+        Assert.AreEqual(expectedFiveStep, apu.FiveStepMode);
+        Assert.AreEqual(expectedInhibit, apu.FrameIrqInhibited);
+
+        ulong firstFrameIrqEdge = warmReleaseEdge + (ulong)(29828 + (resetReleaseStartsOnGet ? 0 : 1)) * 24;
+        StepToEdge(firstFrameIrqEdge - 1);
+        Assert.IsFalse(apu.Status.FrameInterruptStatus || apu.Status.FrameInterruptRequested);
+        StepToEdge(firstFrameIrqEdge);
+        Assert.AreEqual(!expectedFiveStep, apu.Status.FrameInterruptStatus);
+        Assert.AreEqual(!expectedFiveStep && !expectedInhibit, apu.Status.FrameInterruptRequested);
+
+        void StepToEdge(ulong targetEdge)
+        {
+            while (board.Oscillator.MasterTransition < targetEdge)
+                board.StepClockEdge();
+        }
+    }
+
+    [TestMethod]
     [DataRow(0)]
     [DataRow(2)]
     [DataRow(4)]

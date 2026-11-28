@@ -17,7 +17,8 @@ internal sealed partial class Rp2A03G(
     Signal controllerRead2N,
     Signal out0,
     Signal out1,
-    Signal out2)
+    Signal out2,
+    bool resetReleaseStartsOnGet = true)
 {
     private const int MasterTransitionsPerCpuCycle = 24;
     private const int M2RisePhase = 9;
@@ -75,7 +76,8 @@ internal sealed partial class Rp2A03G(
         previousResetN = resetN.Value;
         if (resetN.Value)
         {
-            DmaGetCycle = true;
+            // Preserve the deterministic GET baseline and allow validation on the other phase.
+            DmaGetCycle = resetReleaseStartsOnGet;
             Core.PrepareResetSequence();
             Apu.ReleaseReset(firstCycleGet: DmaGetCycle);
         }

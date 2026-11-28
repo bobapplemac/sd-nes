@@ -54,11 +54,13 @@ internal sealed class Motherboard
         NromCartridge? cartridge = null,
         bool controller1Connected = true,
         bool controller2Connected = true,
-        int ppuStartupOffset = 0)
+        int ppuStartupOffset = 0,
+        bool resetReleaseStartsOnGet = true)
     {
         var ground = new Signal();
         Cpu = new Rp2A03G(Oscillator.Clock, Reset.ResetN, NmiN, CartridgeIrqN, CpuAddress,
-            CpuData, CpuRead, M2, M2Driven, CpuBusValid, ControllerRead1N, ControllerRead2N, Out0, Out1, Out2);
+            CpuData, CpuRead, M2, M2Driven, CpuBusValid, ControllerRead1N, ControllerRead2N, Out0, Out1, Out2,
+            resetReleaseStartsOnGet);
         Ppu = new Rp2C02G(Oscillator.Clock, Reset.ResetN, NmiN, CpuAddress, CpuData, CpuRead,
             PpuCpuChipSelectN, PpuUpperAddress, PpuAddressData, PpuAle, PpuReadN, PpuWriteN, ppuStartupOffset);
         cpuAddressDecoder = new CpuAddressDecoder(

@@ -15,8 +15,11 @@ internal static class SignalCatalog
         Wire("Board.WramChipEnableN", board => board.WramChipEnableN, activeLow: true),
         Wire("Board.PpuCpuChipSelectN", board => board.PpuCpuChipSelectN, activeLow: true),
         Wire("Board.CartridgeRomSelectN", board => board.CartridgeRomSelectN, activeLow: true),
+        Wire("Nrom.ChrChipEnableN", board => board.Cartridge?.ChrChipEnableN, activeLow: true),
         Wire("Board.CiramChipEnableN", board => board.CiramChipEnableN, activeLow: true),
         Wire("Board.CiramA10", board => board.CiramA10),
+        Address("Board.CiramAddress", 11, board => board.CiramAddress),
+        Address("Board.LatchedPpuLowAddress", 8, board => board.LatchedPpuLowAddress),
         new(new SignalDescription("Rp2A03G.M2", 1, SignalKind.Wire, false, SignalDirection.Output),
             board => new SignalReading(board.M2.Value ? 1U : 0U,
                 board.M2Driven.Value ? 1U : 0U, board.M2Driven.Value ? 1U : 0U, 0)),
@@ -49,6 +52,7 @@ internal static class SignalCatalog
         Counter("Rp2A03G.P", 8, board => board.Cpu.Core.ProcessorStatus),
         Counter("Rp2A03G.InstructionRegister", 8, board => board.Cpu.Core.InstructionRegister),
         Bus("Rp2C02G.AddressData", board => board.PpuAddressData),
+        Address("Rp2C02G.A8ToA13", 6, board => board.PpuUpperAddress, firstBit: 8, direction: SignalDirection.Output),
         Address("Rp2C02G.MemoryAddress", 14, board => board.PpuMemoryAddress),
         Wire("Rp2C02G.ALE", board => board.PpuAle, direction: SignalDirection.Output),
         Wire("Rp2C02G.ReadN", board => board.PpuReadN, activeLow: true, direction: SignalDirection.Output),
@@ -120,16 +124,17 @@ internal static class SignalCatalog
             target[index] = Sources[index].Read(board);
     }
 
-    private static SignalSource Wire(string id, Func<Motherboard, Signal> source,
+    private static SignalSource Wire(string id, Func<Motherboard, Signal?> source,
         bool activeLow = false, SignalDirection? direction = null) =>
         new(new SignalDescription(id, 1, SignalKind.Wire, activeLow, direction),
-            board => new SignalReading(source(board).Value ? 1U : 0U, 1, 1, 0));
+            board => source(board) is Signal wire ? new SignalReading(wire.Value ? 1U : 0U, 1, 1, 0) : default);
 
-    private static SignalSource Address(string id, int width, Func<Motherboard, AddressBus16> source)
+    private static SignalSource Address(string id, int width, Func<Motherboard, AddressBus16> source,
+        int firstBit = 0, SignalDirection? direction = null)
     {
         uint widthMask = (1U << width) - 1;
-        return new(new SignalDescription(id, width, SignalKind.AddressBus, false),
-            board => new SignalReading(source(board).Value, widthMask, widthMask, 0));
+        return new(new SignalDescription(id, width, SignalKind.AddressBus, false, direction),
+            board => new SignalReading(((uint)source(board).Value >> firstBit) & widthMask, widthMask, widthMask, 0));
     }
 
     private static SignalSource Bus(string id, Func<Motherboard, DataBus8> readBus) =>

@@ -112,6 +112,63 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    [DataRow(NametableMirroring.Horizontal, 0x12B)]
+    [DataRow(NametableMirroring.Vertical, 0x52B)]
+    public void PpuMemoryTraceShowsThePhysicalLatchAddressAndCartridgeSelects(
+        NametableMirroring mirroring, int expectedCiramAddress)
+    {
+        byte[] program =
+        [
+            0x2C, 0x02, 0x20, 0x10, 0xFB,       // BIT $2002 / BPL, first vblank.
+            0x2C, 0x02, 0x20, 0x10, 0xFB,       // Wait for vblank after register warmup.
+            0xA9, 0x25, 0x8D, 0x06, 0x20,
+            0xA9, 0x2B, 0x8D, 0x06, 0x20,       // Select nametable address $252B.
+            0xA9, 0x5A, 0x8D, 0x07, 0x20,
+            0xA9, 0x01, 0x8D, 0x06, 0x20,
+            0xA9, 0x2B, 0x8D, 0x06, 0x20,       // Select pattern address $012B.
+            0xAD, 0x07, 0x20,
+            0x4C, 0x26, 0x80
+        ];
+        using var machine = StartMachine(program, mirroring);
+        const string upperAddress = "Rp2C02G.A8ToA13";
+        const string addressData = "Rp2C02G.AddressData";
+        const string latchedLowAddress = "Board.LatchedPpuLowAddress";
+        const string ciramAddress = "Board.CiramAddress";
+        const string ciramSelectN = "Board.CiramChipEnableN";
+        const string chrSelectN = "Nrom.ChrChipEnableN";
+        string[] signals = [upperAddress, addressData, latchedLowAddress, ciramAddress, ciramSelectN, chrSelectN];
+        using TraceCapture ciramWrite = machine.CreateTraceCapture(signals, 64,
+            new TraceTrigger("Rp2C02G.WriteN", TraceTriggerKind.Falling, 1));
+
+        machine.StepEdges(1_340_000);
+        using TraceCapture chrRead = machine.CreateTraceCapture(signals, 64,
+            new TraceTrigger(chrSelectN, TraceTriggerKind.Falling, 1));
+        Assert.AreEqual(MachinePowerState.Paused, machine.StepEdges(60_000).PowerState);
+
+        ObservationBatch<TraceRecord> writes = ciramWrite.ReadAvailable();
+        Assert.AreEqual(0UL, writes.DroppedCount);
+        Dictionary<string, SignalReading> writePins = writes.Records
+            .Where(record => record.Kind == TraceRecordKind.Trigger)
+            .ToDictionary(record => record.SignalId, record => record.Reading);
+        Assert.AreEqual(new SignalReading(0x25, 0x3F, 0x3F, 0), writePins[upperAddress]);
+        Assert.AreEqual(new SignalReading(0x2B, 0xFF, 0xFF, 0), writePins[latchedLowAddress]);
+        Assert.AreEqual(new SignalReading(0x5A, 0xFF, 0xFF, 0), writePins[addressData]);
+        Assert.AreEqual(new SignalReading((uint)expectedCiramAddress, 0x7FF, 0x7FF, 0), writePins[ciramAddress]);
+        Assert.AreEqual(new SignalReading(0, 1, 1, 0), writePins[ciramSelectN]);
+        Assert.AreEqual(new SignalReading(1, 1, 1, 0), writePins[chrSelectN]);
+        Assert.AreEqual((byte)0x5A, machine.InspectPhysicalMemory(MemoryRegion.Ciram, expectedCiramAddress, 1).Bytes[0]);
+
+        ObservationBatch<TraceRecord> reads = chrRead.ReadAvailable();
+        Assert.AreEqual(0UL, reads.DroppedCount);
+        Dictionary<string, SignalReading> readPins = reads.Records
+            .Where(record => record.Kind == TraceRecordKind.Trigger)
+            .ToDictionary(record => record.SignalId, record => record.Reading);
+        Assert.AreEqual(new SignalReading(1, 0x3F, 0x3F, 0), readPins[upperAddress]);
+        Assert.AreEqual(new SignalReading(1, 1, 1, 0), readPins[ciramSelectN]);
+        Assert.AreEqual(new SignalReading(0, 1, 1, 0), readPins[chrSelectN]);
+    }
+
+    [TestMethod]
     public void PpuTraceSeparatesTheCpuIoLatchFromTheVramReadBuffer()
     {
         byte[] program =
@@ -397,14 +454,14 @@ public sealed class ObservationTests
         Assert.IsTrue(smallVideo.ReadAvailable().DroppedCount > 0);
     }
 
-    private static NesMachine StartMachine(byte[] program)
+    private static NesMachine StartMachine(byte[] program, NametableMirroring mirroring = NametableMirroring.Horizontal)
     {
         byte[] prg = new byte[16_384];
         program.CopyTo(prg, 0);
         prg[0x3FFD] = 0x80;
         var machine = new NesMachine();
         machine.InsertCartridge(NromCartridge.Create(
-            NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8_192]));
+            NromVariant.Nrom128, mirroring, prg, new byte[8_192]));
         machine.PowerOn();
         return machine;
     }

@@ -6,8 +6,6 @@ namespace SDNES.Hardware;
 
 internal sealed class Motherboard
 {
-    private readonly AddressBus16 latchedPpuLowAddress = new();
-    private readonly AddressBus16 ciramAddress = new();
     private readonly CpuAddressDecoder cpuAddressDecoder;
     private readonly Sn74Ls373AddressLatch ppuAddressLatch;
     private readonly ControllerReadBuffer controller1ReadBuffer;
@@ -43,6 +41,8 @@ internal sealed class Motherboard
     public Signal PpuWriteN { get; } = new() { Value = true };
     public Signal CiramChipEnableN { get; } = new() { Value = true };
     public Signal CiramA10 { get; } = new();
+    public AddressBus16 LatchedPpuLowAddress { get; } = new();
+    public AddressBus16 CiramAddress { get; } = new();
     public AddressBus16 PpuMemoryAddress { get; } = new();
 
     public Mb8416A Wram { get; }
@@ -71,8 +71,8 @@ internal sealed class Motherboard
             WramChipEnableN, PpuCpuChipSelectN, CartridgeRomSelectN);
         Wram = new Mb8416A(CpuAddress, CpuData, WramChipEnableN, outputEnableN: ground, writeEnableN: CpuRead);
 
-        ppuAddressLatch = new Sn74Ls373AddressLatch(PpuAddressData, PpuAle, latchedPpuLowAddress);
-        Ciram = new Mb8416A(ciramAddress, PpuAddressData, CiramChipEnableN, PpuReadN, PpuWriteN);
+        ppuAddressLatch = new Sn74Ls373AddressLatch(PpuAddressData, PpuAle, LatchedPpuLowAddress);
+        Ciram = new Mb8416A(CiramAddress, PpuAddressData, CiramChipEnableN, PpuReadN, PpuWriteN);
         if (cartridge is not null)
         {
             Cartridge = new NromBoard(cartridge, CpuAddress, CpuData, CartridgeRomSelectN,
@@ -170,7 +170,7 @@ internal sealed class Motherboard
     private void DrivePpuAndCiramAddressBuses()
     {
         // U2 supplies A0–A7. The cartridge routes the physical CIRAM A10 line.
-        PpuMemoryAddress.Value = (ushort)((PpuUpperAddress.Value & 0x3F00) | latchedPpuLowAddress.Value);
-        ciramAddress.Value = (ushort)((PpuMemoryAddress.Value & 0x03FF) | (CiramA10.Value ? 0x0400 : 0));
+        PpuMemoryAddress.Value = (ushort)((PpuUpperAddress.Value & 0x3F00) | LatchedPpuLowAddress.Value);
+        CiramAddress.Value = (ushort)((PpuMemoryAddress.Value & 0x03FF) | (CiramA10.Value ? 0x0400 : 0));
     }
 }

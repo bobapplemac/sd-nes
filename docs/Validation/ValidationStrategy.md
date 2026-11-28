@@ -235,7 +235,18 @@ A second isolated build kept the board independent of the CPU phase for PPUCTRL 
 
 The AccuracyCoin rows above used the first experimental build. The second build also ran **NMI disabled at Vblank** at offsets 0, 2, 4 and 6. At 245,339,440 edges every run returned `$01` at `$0456` and `00 00 00 00 01 01 01` at `$0050–$0056`. The sparse pin traces contained 675, 677, 675 and 675 records respectively, with zero drops.
 
-For production review, retain the directed cases and qualify consecutive RMW writes and instruction polling in the proposed code. Check the visibility of the entire packed PPUCTRL write, including the nametable bits copied into `t`, near raster operations that use those fields. Preserve address decoding, bus retention and the passing `$2002` suppression behavior. These are candidate changes to the approved P09/P10/P12 timing contracts under D35.
+#### Rendering consumers of PPUCTRL
+
+Eight more directed cases passed in the chip-owned experiment. The Release suite then passed 224 tests with five optional skips. The full-board cases ran a synthetic `STA $2000` on visible scanline 0 and observed drive at CPU phase 12, while the PPU was selected. The raster operation occurred before `/CS` released at phase 0. The PPU-only cases drove the same selected write and followed the result through the physical memory signals.
+
+| Field and consumer | Data settled before the raster operation | Data settled after the raster operation |
+|---|---|---|
+| D0 and horizontal `t` → `v` copy at dot 257 | `v` copied the new horizontal nametable bit. With vertical mirroring, the nametable prefetch drove that bit on CIRAM A10. | `t` changed and `v` retained the horizontal bit already copied. The same prefetch drove the prior CIRAM A10 value. |
+| D4 and background pattern-low address at dot 325 | ALE published the new CHR bank and `/RD` retrieved its distinct test byte. | The current fetch retained its published bank through `/RD` and retrieved the old bank's distinct test byte. |
+
+D36 tracks the separate dot-257 open-bus race. Published hardware investigation reports that a selected CPU write can briefly put the old data-bus value into the horizontal scroll path, with effects that depend on alignment and the register mirror. Mesen 2.1.1 models an optional open-bus effect on `v` during the dot-257 copy. The current SD-NES design and the D35 experiment both apply only the qualified write byte. The nominal before/after tests above establish the model's behavior and leave the hardware race unqualified. Check the published fixture's console revision and expected alignment, then compare `$2000` and `$2100` writes with the same D0 on a vertically mirrored cartridge. [Reported hardware behavior and mirror experiment](https://forums.nesdev.org/viewtopic.php?p=230434) · [Mesen 2.1.1 scroll glitch implementation](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesPpu.cpp)
+
+For D35 production review, retain the directed cases and qualify consecutive RMW writes and instruction polling in the proposed code. Preserve address decoding, bus retention and the passing `$2002` suppression behavior. These are candidate changes to the approved P09/P10/P12 timing contracts.
 
 ### PPU rendering qualification
 

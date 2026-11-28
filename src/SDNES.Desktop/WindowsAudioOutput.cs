@@ -28,14 +28,15 @@ internal sealed class WindowsAudioOutput : IDisposable
         }
     }
 
-    public void Play(IReadOnlyList<float> samples)
+    public bool EnqueueSamples(IReadOnlyList<float> samples)
     {
         if (samples.Count == 0)
-            return;
+            return false;
 
         var pcm = new float[samples.Count];
         var bytes = new byte[pcm.Length * sizeof(float)];
-        if (bytes.Length > queue.BufferLength - queue.BufferedBytes)
+        bool queueOverran = bytes.Length > queue.BufferLength - queue.BufferedBytes;
+        if (queueOverran)
             Clear();
 
         for (int sample = 0; sample < pcm.Length; sample++)
@@ -51,6 +52,7 @@ internal sealed class WindowsAudioOutput : IDisposable
         queue.AddSamples(bytes, 0, bytes.Length);
         if (device.PlaybackState != PlaybackState.Playing)
             device.Play();
+        return queueOverran;
     }
 
     public void Clear()

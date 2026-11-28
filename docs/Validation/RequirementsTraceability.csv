@@ -44,7 +44,7 @@ API-R005,ARC-005–007,P14/P15,VAL-008/009,I16/I17,VAL-API-001/VAL-API-003,Provi
 API-R006,ARC-005–007,P15,VAL-009/010,I17,VAL-API-002/VAL-API-003,Directed observations cover controller serial data and PPU timing and APU frame counter and channel data paths
 API-R007,ARC-005–007,P15,VAL-009/010,I17,VAL-API-002,Directed reads verify physical bounds and PRG capacity across a cartridge swap
 API-R008,ARC-005–007,P15,VAL-009/010,I17/I18,VAL-API-003/VAL-UI-003,Provisional implementation evidence recorded
-API-R009,ARC-005–007,P15/P16,VAL-009/010,I17/I19,VAL-API-003/VAL-UI-001,Core and presentation pass. Windows rendered both titles and accepted PCM. Listening check pending
+API-R009,ARC-005–007,P15/P16,VAL-009/010,I17/I19,VAL-API-003/VAL-UI-001,Core and presentation pass. Desktop view reports losses and clears them at power-off. Windows accepted PCM from both titles. Listening check pending
 HW-001,ARC-005/HW-001,P06/P08,VAL-002/008,I03/I04/I15,VAL-BOARD-001/VAL-SRAM-004,Provisional implementation evidence recorded
 HW-002,ARC-002/HW-002,P05/P08,VAL-003,I04/I08/I10,VAL-CLOCK-001,Provisional implementation evidence recorded
 HW-003,HW-003,P06/P08,VAL-002,I03/I09,VAL-SRAM-001–004/VAL-CART-001,Provisional implementation evidence recorded

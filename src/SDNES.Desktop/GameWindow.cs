@@ -21,6 +21,7 @@ internal sealed class GameWindow : Window
     private readonly TextBlock cartridgeLabel = new() { Text = "No cartridge loaded" };
     private readonly TextBlock machineStatus = new();
     private readonly TextBlock audioStatus = new() { Text = "Audio off" };
+    private readonly TextBlock presentationLoss = new() { IsVisible = false, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock controllerStatus = new() { Text = "Player 1 · No buttons held" };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(30) };
@@ -45,6 +46,11 @@ internal sealed class GameWindow : Window
     private WindowsAudioOutput? windowsAudio;
     private GameControllerInput? controller;
     private long submittedAudioSamples;
+    private ulong droppedVideoRecords;
+    private ulong omittedDisplayFrames;
+    private ulong droppedDacRecords;
+    private ulong skippedPcmSamples;
+    private ulong audioQueueOverruns;
     private bool showingPacing;
     private bool closed;
 
@@ -92,6 +98,7 @@ internal sealed class GameWindow : Window
         footer.Children.Add(new TextBlock { Text = "Player 1 · Arrows: move   Z: A   X: B   Enter: Start   Right Shift: Select", TextWrapping = TextWrapping.Wrap });
         footer.Children.Add(controllerStatus);
         footer.Children.Add(audioStatus);
+        footer.Children.Add(presentationLoss);
         footer.Children.Add(message);
         DockPanel.SetDock(footer, Dock.Bottom);
         page.Children.Add(footer);
@@ -234,28 +241,34 @@ internal sealed class GameWindow : Window
         MachineControlSnapshot snapshot = machine.GetControlSnapshot();
         if (video is not null && frameAssembler is not null)
         {
-            IReadOnlyList<DisplayFrame> frames = frameAssembler.AcceptVideoBatch(video.ReadAvailable());
+            ObservationBatch<VideoEvent> batch = video.ReadAvailable();
+            droppedVideoRecords = batch.DroppedCount;
+            IReadOnlyList<DisplayFrame> frames = frameAssembler.AcceptVideoBatch(batch);
             if (frames.Count != 0)
+            {
+                omittedDisplayFrames += (ulong)(frames.Count - 1);
                 ShowFrame(frames[^1]);
+            }
         }
 
         if (audio is not null)
         {
             AudioPlaybackBatch pcm = audio.ReadAvailable();
+            droppedDacRecords = pcm.DroppedCount;
+            skippedPcmSamples += pcm.SkippedBacklogSamples;
             if (OperatingSystem.IsWindows() && windowsAudio is not null)
             {
                 if (pcm.Discontinuity)
                     ClearDeviceAudio();
-                if (snapshot.State.PowerState == MachinePowerState.Running && pcm.Samples.Count != 0)
+                if (snapshot.State.PowerState == MachinePowerState.Running && pcm.Samples.Count != 0 &&
+                    windowsAudio is not null)
                 {
                     try
                     {
-                        windowsAudio?.Play(pcm.Samples);
-                        if (windowsAudio is not null)
-                        {
-                            submittedAudioSamples += pcm.Samples.Count;
-                            audioStatus.Text = $"Windows audio · {submittedAudioSamples:N0} PCM samples submitted";
-                        }
+                        if (windowsAudio.EnqueueSamples(pcm.Samples))
+                            audioQueueOverruns++;
+                        submittedAudioSamples += pcm.Samples.Count;
+                        audioStatus.Text = $"Windows audio · {submittedAudioSamples:N0} PCM samples submitted";
                     }
                     catch (Exception exception) when (exception is NAudio.MmException or InvalidOperationException)
                     {
@@ -265,7 +278,25 @@ internal sealed class GameWindow : Window
             }
         }
 
+        ShowPresentationLoss();
         ShowMachineState(snapshot);
+    }
+
+    private void ShowPresentationLoss()
+    {
+        var losses = new List<string>();
+        if (droppedVideoRecords != 0)
+            losses.Add($"Video records dropped {droppedVideoRecords:N0}");
+        if (omittedDisplayFrames != 0)
+            losses.Add($"Display frames omitted {omittedDisplayFrames:N0}");
+        if (droppedDacRecords != 0)
+            losses.Add($"DAC records dropped {droppedDacRecords:N0}");
+        if (skippedPcmSamples != 0)
+            losses.Add($"Stale PCM samples skipped {skippedPcmSamples:N0}");
+        if (audioQueueOverruns != 0)
+            losses.Add($"Windows audio queue overruns {audioQueueOverruns:N0}");
+        presentationLoss.Text = string.Join(" · ", losses);
+        presentationLoss.IsVisible = losses.Count != 0;
     }
 
     private unsafe void ShowFrame(DisplayFrame frame)
@@ -368,6 +399,8 @@ internal sealed class GameWindow : Window
             windowsAudio?.Dispose();
         windowsAudio = null;
         submittedAudioSamples = 0;
+        droppedVideoRecords = omittedDisplayFrames = droppedDacRecords = skippedPcmSamples = audioQueueOverruns = 0;
+        ShowPresentationLoss();
         audioStatus.Text = "Audio off";
         display.Source = null;
         bitmap?.Dispose();

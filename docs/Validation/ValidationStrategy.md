@@ -131,6 +131,7 @@ Use the following PowerShell commands to separate the standard run from the opt-
 dotnet test SD-NES.slnx --filter 'TestCategory!=ExternalFixtures'
 $env:SDNES_SINGLE_STEP_NES_DIR = 'C:/path/to/local/nes6502/v1'
 $env:SDNES_LOCAL_NROM_ROOT = (Resolve-Path roms).Path
+$env:SDNES_ACCURACYCOIN_ROM = 'C:/path/to/local/AccuracyCoin.nes'
 dotnet test SD-NES.slnx -c Release --filter 'TestCategory=ExternalFixtures' --logger 'console;verbosity=detailed'
 ```
 
@@ -143,6 +144,8 @@ The cold path wrote signature `DE B0 61`, then requested reset with `$81` at edg
 ### AccuracyCoin timing qualification
 
 The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a08d75603` had SHA-256 `76081AEAFA8E0DF857EB7CACE90A826CB562282AABED3B42123D5B8BD9A9D622`. It booted through the normal loader and controller input path at phase offset 0. On-screen returns were read from source-defined physical WRAM offsets, using the fixture's own result interpretation. For a completed result, bit 0 indicates pass, and a failure carries its error number above the bottom two bits. `$03` is the fixture's in-progress marker. [Pinned assembly and result protocol](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm) · [Pinned success variants and error codes](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/README.md)
+
+The [opt-in CPU timing runner](../../tests/SDNES.Core.Tests/Validation/AccuracyCoinCpuTiming.cs) verifies the local image's hash and navigates to the CPU Behavior 2 page with port 1. It verifies page `$0E` and the all-tests row before pressing A, then checks all eight result bytes through physical WRAM inspection. The run complements flat-memory ISA vectors with CPU timing, bus side effects and DMA behavior on the integrated board. The Release run passed the 221 standard tests and the opt-in timing test. With the fixture path unset, the timing test skipped. [Pinned menu and case list](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L736-L747)
 
 | Run budget, settled edges | Results at boundary |
 |---|---|
@@ -172,6 +175,7 @@ The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a0
 | 334,459,440, isolated NMI Suppression | Returned `$01` at physical WRAM $0454. The ten packed status and handler samples were `00 02 02 02 00 01 01 03 03 03`. All scored positions match the fixture. |
 | 312,399,440, isolated NMI at Vblank end | Returned `$06` at physical WRAM $0455. Both seven-byte handler-count groups at $0050 and $0060 were zero. The fixture expects `01 01 01 00 00 00 00` for each group. |
 | 225,339,440, isolated NMI disabled at Vblank | Returned `$06` at physical WRAM $0456. The seven samples were `00 01 01 01 01 01 01`. The fixture requires zero for the second and third samples and leaves the fourth unscored. |
+| 261,519,440, CPU Behavior 2 page | Instruction Timing, Implied Dummy Reads, Branch Dummy Reads, JSR Edge Cases, Internal Data Bus, DMC Reload Timing and DMC Playback Rate each returned `$01`. DMA Landing on Write returned `$05`, the fixture's shorter-load-delay passing variant. [Pinned DMA variants](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L3157-L3421) |
 
 The four- and five-step cases observe pulse length through timed $4015 reads. The [directed APU tests](../../tests/SDNES.Core.Tests/Hardware/Apu/AudioProcessingUnitTests.cs) also check the triangle linear and length counters immediately before and at every scheduled quarter-frame clock, through wrap and into the next sequence. They exercise the two frame modes independently of external bus overlap.
 

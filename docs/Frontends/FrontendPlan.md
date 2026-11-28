@@ -44,6 +44,8 @@ The hardware explorer groups the published signal descriptions and one settled m
 
 The front panel and explorer can project an observed signal into hexadecimal text and one indicator per bit, ordered from most to least significant. A hexadecimal digit is `?` when any bit it represents is unknown. An undriven, known bus bit still displays its retained value. Contention has a separate indicator, including on bits whose value resolves under a qualified rule. Internal registers have no pin drive indication, and active-low pins display their raw level alongside their polarity. An absent reading has no hexadecimal value. [Digital readout](../../src/SDNES.Presentation/DigitalReadout.cs)
 
+The memory inspector takes one physical range from the machine API and organizes it into 16-byte rows at chip-local boundaries. The first and last rows contain only the requested bytes, and every row shares the page's session and settled edge. For example, a CPU write at the WRAM mirror `$180F` appears in the physical view at chip offset `$00F`. The logical address and transfer remain visible in the separate bus trace. [Memory page](../../src/SDNES.Presentation/PhysicalMemoryPage.cs) · [Mirror and active-rendering tests](../../tests/SDNES.Core.Tests/Frontend/PhysicalMemoryPageTests.cs)
+
 ## Headless CLI
 
 Run `dotnet run --project src/SDNES.Cli -- path/to/script.txt`. Each nonblank line is a command. Lines beginning with `#` are comments. Paths follow `load` or `export` through the end of the line. A relative path is relative to the script. With `-` in place of a script path, commands come from standard input and paths are relative to the working directory.

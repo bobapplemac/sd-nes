@@ -1,0 +1,53 @@
+Windows x64 desktop publish
+
+Avalonia and its desktop, Fluent, rendering and platform packages 12.1.6
+Copyright (c) AvaloniaUI OÜ
+All Rights Reserved
+https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md
+
+MicroCom.Runtime 0.11.6
+Copyright (c) 2021 Nikita Tsukanov
+https://github.com/kekekeks/MicroCom/blob/76785efcafd91b5902fd19dd11145f6dd655b7b4/LICENSE
+
+NAudio.Core and NAudio.WinMM 2.2.1
+Copyright 2020 Mark Heath
+https://github.com/naudio/NAudio/blob/v2.2.1/license.txt
+
+Tmds.DBus.Protocol 0.94.1
+Copyright 2006 Alp Toker <alp@atoker.com>
+Copyright 2010 Other Contributors
+Copyright 2016 Tom Deseyn <tom.deseyn@gmail.com>
+https://github.com/tmds/Tmds.DBus/blob/b4a7fed0b878f74cb54f7cca84d2889af4e596ba/COPYING
+
+.NET Windows executable host
+Copyright (c) .NET Foundation and Contributors
+All rights reserved.
+See third-party/DOTNET-NOTICES.txt.
+https://github.com/dotnet/runtime/blob/v10.0.12/LICENSE.TXT
+
+MIT license for the components above
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The restored NuGet packages provide the remaining license files.
+See third-party/ANGLE-LICENSE.txt for Avalonia.Angle.Windows.Natives
+2.1.27548.20260419, and third-party/SKIA-HARFBUZZ-LICENSE.txt and
+third-party/SKIA-HARFBUZZ-NOTICES.txt for SkiaSharp 3.119.4 and
+HarfBuzzSharp 8.3.1.3, including their Windows native assets. The two
+Microsoft packages supply byte-identical license and notice files.

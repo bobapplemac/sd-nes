@@ -32,7 +32,7 @@ D30 provisionally selects **Avalonia Desktop**. The game window builds controls 
 
 The game window loads a local file through the common NROM loader, powers on paused and opens fresh presentation readers and controller input for the new session. It displays complete frames with nearest-neighbor scaling. Run, pause, warm reset and the three boundary steps call the machine API directly. Losing focus releases held controller keys. The Windows audio backend consumes 48 kHz mono PCM, applies host-only DC blocking and gain, and bounds queued samples. A pause or PCM discontinuity clears the device queue. A slow simulation can leave device intervals silent. [Game window](../../src/SDNES.Desktop/GameWindow.cs) · [Windows audio output](../../src/SDNES.Desktop/WindowsAudioOutput.cs)
 
-A Windows smoke run loaded both optional NES 2.0 NROM titles through the native picker. Both title screens rendered. Step Edge advanced the paused machine from edge 0 to edge 1. Super Mario Bros. opened the Windows audio device and submitted PCM during execution. Physical speaker output remains for a listening check. The game window also showed a physical Z-key release queued for edge 1 while paused. The portable input cases verify admitted button edges and serial reads.
+A Windows smoke run loaded both optional NES 2.0 NROM titles through the native picker. Both title screens rendered. Step Edge advanced the paused machine from edge 0 to edge 1. Super Mario Bros. opened the Windows audio device and submitted PCM during execution. Physical speaker output remains for a listening check. A Windows Z key event queued an A release for edge 1 while paused. The portable input cases verify admitted button edges and serial reads.
 
 ### Windows workbench
 

@@ -118,6 +118,12 @@ A fresh publish from `cc089ff` repeated the earlier synthetic DMA script from ou
 
 The Windows publish from `cef5ae5` ran two authored NROM-128 scripts from a fixture directory separate from the published binaries. An M2 masked equality triggered at edge 24 without selecting M2 for export. `Board.CpuBusValid` was high at the trigger, and physical WRAM `$0002` held `$42` at edge 600 in both sessions. The 16 CSV records matched after excluding the distinct session IDs, with zero drops. The manifest listed only the three SD-NES projects. The publish contained the matching MIT license, assembly symbols and CLI runtime metadata alongside the three assemblies.
 
+### Windows desktop publish
+
+The framework-dependent Windows x64 publish built under .NET SDK 10.0.401 and launched from its output directory without a cartridge. The game and workbench use the system .NET 10 runtime. The output contained the Windows x64 ANGLE, Skia and HarfBuzz libraries, the matching SD-NES MIT license and the listed runtime notices. The publish inventory contained no ROMs, fixture files or test assemblies. The Avalonia build-only telemetry targets are excluded and the package contributes no runtime binaries. The Windows desktop smoke and portable tests cover VAL-UI-001–004. The completed desktop workbench Release run passed all 334 standard cases.
+
+The current publish supports owner evaluation of the Windows frontend. Audibility and sustained keyboard gameplay remain for owner evaluation, and other desktop platforms remain unqualified. D34, the precise pre-render boundary under D43, component VAL-012 acceptance and milestone approvals remain in the release review. [Publish command](../../README.md#local-windows-desktop-publish) · [Windows smoke](../Frontends/FrontendPlan.md#windows-workbench) · [Runtime notices](../../src/SDNES.Desktop/THIRD-PARTY-NOTICES.txt) · [Avalonia build service](https://github.com/AvaloniaUI/Avalonia.BuildServices)
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.

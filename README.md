@@ -68,3 +68,14 @@ dotnet artifacts/cli/SDNES.Cli.dll --help
 ```
 
 Run a script by passing its path in place of `--help`. Keep local cartridge images outside the publish directory. [Publish verification and release status](docs/Validation/ValidationStrategy.md#release-rules)
+
+## Local Windows desktop publish
+
+Create a framework-dependent x64 build on Windows. The destination machine needs the .NET 10 runtime.
+
+```powershell
+dotnet publish src/SDNES.Desktop/SDNES.Desktop.csproj -c Release -r win-x64 --self-contained false -o artifacts/desktop-win-x64
+& .\artifacts\desktop-win-x64\SDNES.Desktop.exe
+```
+
+The publish includes the project license and dependency notices. Keep local cartridge images outside the publish directory. [Windows publish verification and release status](docs/Validation/ValidationStrategy.md#windows-desktop-publish)

@@ -28,7 +28,7 @@ Use `9e0f075` for provisional G0. The Release qualification at `cef5ae5` passed 
 | D34 immediate OAM effects | [Immediate fetch probe](../Validation/ValidationStrategy.md#immediate-oam-copy-during-visible-sprite-fetch) · [Idle OAMADDR evidence](../Validation/ValidationStrategy.md#oamaddr-write-during-sprite-idle) | Recorded as an intentional current limitation. Carry it into qualified release claims. |
 | Owner VAL-012 and release gates | [Source acceptance](../Validation/ValidationStrategy.md#source-review-val-012) · [Detailed review queue](#review-queue) · [Requirements traceability](../Validation/RequirementsTraceability.csv) | Record source acceptance by major component. Review license and packaging evidence, approve the applicable gates and authorize any release with claims supported by the accepted evidence. |
 
-Review [G1 and G2](Roadmap.md#phase-1--foundations-current) against the tracked board, CPU and cartridge evidence. G3 has the approved timing dispositions and combined regression results. G4 has the initial Windows game window and workbench smoke evidence. Desktop release qualification and owner gate decisions remain open.
+Review [G1 and G2](Roadmap.md#phase-1--foundations-current) against the tracked board, CPU and cartridge evidence. G3 has the approved timing dispositions and combined regression results. G4 has the initial Windows game window and workbench smoke evidence plus the [local x64 publish](../Validation/ValidationStrategy.md#windows-desktop-publish). Owner source acceptance, D30 confirmation and owner gate decisions remain open.
 
 For D30, follow the local image through [game window loading and playback](../../src/SDNES.Desktop/GameWindow.cs), then trace the clock step and shared snapshot in the [workbench](../../src/SDNES.Desktop/WorkbenchWindow.cs). Follow an M2 trigger into the [waveform and CSV export](../../src/SDNES.Desktop/TraceInstrument.cs). Both title screens rendered locally. PCM submissions were observed on Windows. Evaluate physical audio, the keyboard while playing, and whether to retain Avalonia before confirming D30. [Windows smoke results](../Frontends/FrontendPlan.md#graphical-toolkit-owner-decision)
 
@@ -38,7 +38,7 @@ For the pending timing proposals, inspect `d428e6c` on the local current-timing 
 
 ## Review queue
 
-The [G0 assessment](#g0-readiness-assessment) records provisional authorization separately from the delegation. The entries below document implementation and validation evidence for the owner's source review.
+The [G0 assessment](#g0-readiness-assessment) records provisional authorization separately from the delegation. The entries below preserve implementation and validation evidence at the listed checkpoints. The release review above carries current timing, desktop and gate dispositions.
 
 | Priority | Review item | Evidence and limits | Disposition |
 |---|---|---|---|

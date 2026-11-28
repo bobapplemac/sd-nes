@@ -5,6 +5,7 @@ public sealed class GameControllerInput
 {
     private readonly NesMachine machine;
     private readonly int port;
+    private Guid? sessionId;
     private ControllerButtons heldButtons;
 
     public GameControllerInput(NesMachine machine, int port)
@@ -15,6 +16,9 @@ public sealed class GameControllerInput
 
         this.machine = machine;
         this.port = port;
+        MachineState state = machine.GetState();
+        if (state.PowerState != MachinePowerState.Off)
+            sessionId = state.SessionId;
     }
 
     public ScheduledInput SetButton(ControllerButtons button, bool pressed)
@@ -31,9 +35,12 @@ public sealed class GameControllerInput
 
     private ScheduledInput QueuePadState(ControllerButtons buttons)
     {
-        // The shared machine chooses the edge and admission order. Keep our held
-        // mask only after it accepts this input.
-        ScheduledInput input = machine.QueueControllerButtons(port, buttons);
+        // Check the session at admission so a restart cannot carry this view's
+        // held buttons into a fresh controller. An off-session adapter binds
+        // when its first input is accepted.
+        Guid targetSession = sessionId ?? machine.GetState().SessionId;
+        ScheduledInput input = machine.QueueControllerButtons(targetSession, port, buttons);
+        sessionId = targetSession;
         heldButtons = buttons;
         return input;
     }

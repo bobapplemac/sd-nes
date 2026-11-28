@@ -127,10 +127,19 @@ public sealed partial class NesMachine : IDisposable
     });
 
     public ScheduledInput QueueControllerButtons(int port, ControllerButtons buttons, ulong? targetEdge = null)
+        => AdmitControllerButtons(port, buttons, targetEdge, expectedSessionId: null);
+
+    /// <summary>Queues input only if the specified session is still operational.</summary>
+    public ScheduledInput QueueControllerButtons(Guid expectedSessionId, int port, ControllerButtons buttons, ulong? targetEdge = null)
+        => AdmitControllerButtons(port, buttons, targetEdge, expectedSessionId);
+
+    private ScheduledInput AdmitControllerButtons(int port, ControllerButtons buttons, ulong? targetEdge, Guid? expectedSessionId)
         => AdmitControl(() =>
         {
             if (port is not (1 or 2))
                 throw new ArgumentOutOfRangeException(nameof(port));
+            if (expectedSessionId is Guid session && session != latestState.SessionId)
+                throw new InvalidOperationException("The controller input belongs to a different machine session.");
             return ScheduleInput(MachineInputKind.ControllerButtons, port, buttons, targetEdge);
         });
 

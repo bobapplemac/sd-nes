@@ -43,6 +43,38 @@ public sealed class GameControllerInputTests
     }
 
     [TestMethod]
+    public void APreviousGameViewCannotPressOrReleaseButtonsAfterColdPowerOn()
+    {
+        using NesMachine machine = CreateControllerPollingMachine();
+        machine.PowerOn();
+        Guid originalSession = machine.GetState().SessionId;
+        var oldView = new GameControllerInput(machine, 1);
+        var unusedOldView = new GameControllerInput(machine, 2);
+        oldView.SetButton(ControllerButtons.A, pressed: true);
+
+        Assert.IsFalse(machine.StepEdges(48).ResetAsserted);
+        machine.QueueReset();
+        Assert.IsTrue(machine.StepCpuCycle().ResetAsserted);
+        Assert.AreEqual(originalSession, machine.GetState().SessionId);
+        Assert.AreEqual(ControllerButtons.A | ControllerButtons.B,
+            oldView.SetButton(ControllerButtons.B, pressed: true).Buttons);
+
+        machine.PowerOff();
+        machine.PowerOn();
+        var freshView = new GameControllerInput(machine, 1);
+        ScheduledInput freshPress = freshView.SetButton(ControllerButtons.B, pressed: true);
+        Assert.AreEqual(new ScheduledInput(1, 0, MachineInputKind.ControllerButtons, 1, ControllerButtons.B), freshPress);
+        Assert.ThrowsExactly<InvalidOperationException>(() => oldView.ReleaseAll());
+        Assert.ThrowsExactly<InvalidOperationException>(() => unusedOldView.SetButton(ControllerButtons.A, pressed: true));
+        Assert.HasCount(1, machine.GetInputSchedule());
+
+        machine.StepEdges(1_000);
+        byte[] bits = machine.InspectPhysicalMemory(MemoryRegion.Wram, 0, 3).Bytes
+            .Select(value => (byte)(value & 1)).ToArray();
+        CollectionAssert.AreEqual(new byte[] { 0, 1, 0 }, bits);
+    }
+
+    [TestMethod]
     public void RejectedPressLeavesTheHeldMaskUnchanged()
     {
         using NesMachine machine = CreateControllerPollingMachine();

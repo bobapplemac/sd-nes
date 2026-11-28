@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Text;
 using SDNES.Cartridges;
 using SDNES.Observation;
+using SDNES.Presentation;
 
 namespace SDNES.Cli;
 
@@ -120,17 +120,8 @@ internal static class ScriptRunner
     private static void ExportTrace(TraceCapture trace, string path, TextWriter output)
     {
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        using var csv = new StreamWriter(file, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { NewLine = "\n" };
         ObservationBatch<TraceRecord> batch = trace.ReadAvailable();
-        Dictionary<string, int> widths = trace.Signals.ToDictionary(signal => signal.Id, signal => signal.Width);
-        csv.WriteLine("session,console,board,cpu,ppu,ppu_startup_offset,cartridge,mirroring,timestamp,edge,signal,width,value,driven_mask,known_mask,conflict_mask,kind,dropped_total");
-        foreach (TraceRecord record in batch.Records)
-        {
-            ReferenceConfiguration configuration = trace.Configuration;
-            SignalReading read = record.Reading;
-            csv.WriteLine(FormattableString.Invariant(
-                $"{trace.SessionId:D},{configuration.Console},{configuration.Motherboard},{configuration.Cpu},{configuration.Ppu},{configuration.PpuStartupOffset},{configuration.Cartridge},{configuration.Mirroring},settled-master-transition,{record.Edge},{record.SignalId},{widths[record.SignalId]},0x{read.Value:X},0x{read.DrivenMask:X},0x{read.KnownMask:X},0x{read.ConflictMask:X},{record.Kind},{batch.DroppedCount}"));
-        }
+        TraceCsv.Write(file, trace, batch);
         output.WriteLine(FormattableString.Invariant($"capture records={batch.Records.Count} dropped={batch.DroppedCount}"));
     }
 

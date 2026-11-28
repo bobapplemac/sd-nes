@@ -86,6 +86,8 @@ The publish from commit `4852e0d` also ran relative-path scripts outside the che
 
 A fresh publish from `c7f498d` ran the synthetic [DMA overlap](../../tests/SDNES.Core.Tests/ObservationTests.cs) from a separate fixture directory. The DMC GET at `$C001` triggered at edge 19,464. The latched OAM offset stayed at `$90` until its source read resumed at `$0290` on edge 19,512. The physical OAM page contained `$5A` at offset 0. Both independently loaded sessions produced 888 matching CSV records after excluding session identity, with zero drops. The publish contained the two assemblies, symbols, CLI runtime metadata and the matching MIT license.
 
+After adopting the shared [trace writer](../../src/SDNES.Presentation/TraceCsv.cs), a fresh framework-dependent Windows publish ran two synthetic NROM-128 sessions from a separate fixture directory. Both triggered on M2 at edge 33 and exported 14 matching records after excluding session identity, with zero drops. The manifest lists `SDNES.Cli`, `SDNES.Core` and `SDNES.Presentation`. The publish contained the three project assemblies, their symbols, runtime metadata and the matching MIT license.
+
 ## Source review (VAL-012)
 
 Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.

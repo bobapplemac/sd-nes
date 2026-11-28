@@ -57,16 +57,18 @@ internal sealed partial class CpuCore
                 break;
             case BusCycle.PushInterruptReturnLow:
                 DecrementStackPointer();
-                PrepareWriteCycle(StackAddress, GetStatusForStackPush(softwarePush: true), BusCycle.PushInterruptStatus);
+                SelectInterruptVector();
+                PrepareWriteCycle(StackAddress,
+                    GetStatusForStackPush(softwarePush: interruptEntryFromBrk), BusCycle.PushInterruptStatus);
                 break;
             case BusCycle.PushInterruptStatus:
                 DecrementStackPointer();
                 SetStatusFlag(ProcessorStatusFlag.InterruptDisable, true);
-                PrepareReadCycle(0xFFFE, BusCycle.ReadInterruptVectorLow);
+                PrepareReadCycle(interruptVectorAddress, BusCycle.ReadInterruptVectorLow);
                 break;
             case BusCycle.ReadInterruptVectorLow:
                 addressLow = readData;
-                PrepareReadCycle(0xFFFF, BusCycle.ReadInterruptVectorHigh);
+                PrepareReadCycle((ushort)(interruptVectorAddress + 1), BusCycle.ReadInterruptVectorHigh);
                 break;
             case BusCycle.ReadInterruptVectorHigh:
                 PrepareOpcodeFetchAt(JoinAddressBytes(addressLow, readData));

@@ -7,7 +7,9 @@ internal sealed partial class CpuCore
         Adc, And, Asl, Bcc, Bcs, Beq, Bit, Bmi, Bne, Bpl, Brk, Bvc, Bvs,
         Clc, Cld, Cli, Clv, Cmp, Cpx, Cpy, Dec, Dex, Dey, Eor, Inc, Inx, Iny,
         Jmp, Jsr, Lda, Ldx, Ldy, Lsr, Nop, Ora, Pha, Php, Pla, Plp, Rol, Ror,
-        Rti, Rts, Sbc, Sec, Sed, Sei, Sta, Stx, Sty, Tax, Tay, Tsx, Txa, Txs, Tya
+        Rti, Rts, Sbc, Sec, Sed, Sei, Sta, Stx, Sty, Tax, Tay, Tsx, Txa, Txs, Tya,
+        Jam, Slo, Rla, Sre, Rra, Sax, Lax, Dcp, Isc, Anc, Alr, Arr, Ane, Lxa,
+        Axs, Ahx, Tas, Shy, Shx, Las
     }
 
     private enum AddressingMode
@@ -143,12 +145,14 @@ internal sealed partial class CpuCore
             0xCA => (Operation.Dex, AddressingMode.Implied),
             0xE8 => (Operation.Inx, AddressingMode.Implied),
             0xEA => (Operation.Nop, AddressingMode.Implied),
-            _ => throw new NotSupportedException($"CPU opcode ${opcode:X2} is not yet implemented.")
+            _ => DecodeUndocumentedOpcode(opcode)
         };
     }
 
-    private bool WritesRegisterToMemory => operation is Operation.Sta or Operation.Stx or Operation.Sty;
+    private bool WritesRegisterToMemory => operation is Operation.Sta or Operation.Stx or Operation.Sty
+        or Operation.Sax or Operation.Ahx or Operation.Tas or Operation.Shy or Operation.Shx;
 
     private bool ModifiesMemory => operation is Operation.Asl or Operation.Rol or Operation.Lsr
-        or Operation.Ror or Operation.Dec or Operation.Inc;
+        or Operation.Ror or Operation.Dec or Operation.Inc or Operation.Slo or Operation.Rla
+        or Operation.Sre or Operation.Rra or Operation.Dcp or Operation.Isc;
 }

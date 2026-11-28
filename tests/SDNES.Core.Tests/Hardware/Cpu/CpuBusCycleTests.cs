@@ -4,7 +4,7 @@ using SDNES.Hardware.Cpu;
 namespace SDNES.Tests.Hardware.Cpu;
 
 [TestClass]
-public sealed class CpuBusCycleTests
+public sealed partial class CpuBusCycleTests
 {
     // Official opcode cycle counts with zero indices and P=0. These counts
     // include the extra read of taken on-page branches.
@@ -206,18 +206,24 @@ public sealed class CpuBusCycleTests
             Cycles.Clear();
             for (int remainingCycles = 8; remainingCycles > 0; remainingCycles--)
             {
-                ushort address = Core.BusAddress;
-                bool read = Core.BusRead;
-                byte data = read ? Memory[address] : Core.BusWriteData;
-                if (!read)
-                    Memory[address] = data;
-                Cycles.Add(new BusTransfer(address, read, data));
-                Core.CompleteBusCycle(read ? data : (byte)0);
+                CompleteNextCycle();
                 if (Core.OpcodeFetchPending)
                     return;
             }
 
             Assert.Fail("The core did not reach an opcode fetch within eight cycles.");
+        }
+
+        public void CompleteNextCycle(bool nmiN = true, bool irqN = true)
+        {
+            ushort address = Core.BusAddress;
+            bool read = Core.BusRead;
+            byte data = read ? Memory[address] : Core.BusWriteData;
+            if (!read)
+                Memory[address] = data;
+            Cycles.Add(new BusTransfer(address, read, data));
+            Core.SampleInterruptLines(nmiN, irqN);
+            Core.CompleteBusCycle(read ? data : (byte)0);
         }
 
         public void ExpectAddresses(params ushort[] expected)

@@ -16,9 +16,10 @@ internal sealed partial class CpuCore
             case Operation.Lda: LoadAccumulator(operand); break;
             case Operation.Ldx: LoadIndexX(operand); break;
             case Operation.Ldy: LoadIndexY(operand); break;
+            case Operation.Nop: break;
             case Operation.Ora: OrAccumulator(operand); break;
             case Operation.Sbc: SubtractWithCarry(operand); break;
-            default: throw new InvalidOperationException($"{operation} has no read operand path.");
+            default: ApplyUndocumentedReadOperation(operand); break;
         }
 
         PrepareOpcodeFetch();
@@ -29,6 +30,7 @@ internal sealed partial class CpuCore
         Operation.Sta => A,
         Operation.Stx => X,
         Operation.Sty => Y,
+        Operation.Sax => (byte)(A & X),
         _ => throw new InvalidOperationException($"{operation} is not a register store.")
     };
 
@@ -40,7 +42,7 @@ internal sealed partial class CpuCore
         Operation.Lsr => ShiftRight(operand),
         Operation.Rol => RotateLeftThroughCarry(operand),
         Operation.Ror => RotateRightThroughCarry(operand),
-        _ => throw new InvalidOperationException($"{operation} has no modify path.")
+        _ => ModifyOperandWithUndocumentedOperation(operand)
     };
 
     private bool BranchConditionIsTrue() => operation switch
@@ -69,7 +71,8 @@ internal sealed partial class CpuCore
         {
             case Operation.Brk:
                 AdvanceProgramCounter(); // BRK skips the padding byte in its return address.
-                PrepareWriteCycle(StackAddress, (byte)(ProgramCounter >> 8), BusCycle.PushInterruptReturnHigh);
+                interruptEntryFromBrk = true;
+                PrepareInterruptReturnHigh();
                 return;
             case Operation.Pha:
                 PrepareWriteCycle(StackAddress, A, BusCycle.PushRegister);

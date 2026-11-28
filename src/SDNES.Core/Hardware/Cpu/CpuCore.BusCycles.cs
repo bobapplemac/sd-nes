@@ -31,7 +31,18 @@ internal sealed partial class CpuCore
         PushInterruptReturnLow,
         PushInterruptStatus,
         ReadInterruptVectorLow,
-        ReadInterruptVectorHigh
+        ReadInterruptVectorHigh,
+        ReadInterruptDiscard,
+        ReadResetFirstDiscard,
+        ReadResetSecondDiscard,
+        ReadResetStack,
+        ReadResetVectorLow,
+        ReadResetVectorHigh,
+        ReadJamFollowingAddress,
+        ReadJamFirstVectorHigh,
+        ReadJamFirstVectorLow,
+        ReadJamSecondVectorLow,
+        ReadJamHeldAddress
     }
 
     private BusCycle busCycle;
@@ -41,12 +52,19 @@ internal sealed partial class CpuCore
     private byte zeroPagePointer;
     private ushort effectiveAddress;
     private byte originalMemoryByte;
+    private bool tentativeIndexedReadHeld;
 
     public byte InstructionRegister { get; private set; }
     public ushort BusAddress { get; private set; }
     public bool BusRead { get; private set; } = true;
     public byte BusWriteData { get; private set; }
     public bool OpcodeFetchPending => busCycle == BusCycle.FetchOpcode;
+
+    public void HoldReadCycle()
+    {
+        if (busCycle == BusCycle.ReadTentativeIndexedAddress)
+            tentativeIndexedReadHeld = true;
+    }
 
     public void PrepareOpcodeFetchAt(ushort address)
     {
@@ -59,7 +77,10 @@ internal sealed partial class CpuCore
         switch (busCycle)
         {
             case BusCycle.FetchOpcode:
-                LatchOpcodeAndPrepareOperand(readData);
+                if (acceptedInterrupt != InterruptSource.None)
+                    BeginAcceptedInterrupt();
+                else
+                    LatchOpcodeAndPrepareOperand(readData);
                 break;
             case BusCycle.ReadImplied:
                 CompleteImpliedRead();
@@ -97,10 +118,29 @@ internal sealed partial class CpuCore
             case BusCycle.ReadBranchAcrossPage:
                 PrepareOpcodeFetchAt(effectiveAddress);
                 break;
+            case BusCycle.ReadInterruptDiscard:
+                PrepareInterruptReturnHigh();
+                break;
+            case BusCycle.ReadResetFirstDiscard:
+            case BusCycle.ReadResetSecondDiscard:
+            case BusCycle.ReadResetStack:
+            case BusCycle.ReadResetVectorLow:
+            case BusCycle.ReadResetVectorHigh:
+                CompleteResetRead(readData);
+                break;
+            case BusCycle.ReadJamFollowingAddress:
+            case BusCycle.ReadJamFirstVectorHigh:
+            case BusCycle.ReadJamFirstVectorLow:
+            case BusCycle.ReadJamSecondVectorLow:
+            case BusCycle.ReadJamHeldAddress:
+                CompleteJamRead();
+                break;
             default:
                 CompleteStackCycle(readData);
                 break;
         }
+
+        PollInterruptAtInstructionBoundary();
     }
 
     private void LatchOpcodeAndPrepareOperand(byte opcode)
@@ -108,6 +148,12 @@ internal sealed partial class CpuCore
         InstructionRegister = opcode;
         AdvanceProgramCounter();
         (operation, addressingMode) = DecodeOpcode(opcode);
+
+        if (operation == Operation.Jam)
+        {
+            PrepareReadCycle(ProgramCounter, BusCycle.ReadJamFollowingAddress);
+            return;
+        }
 
         BusCycle nextCycle = addressingMode is AddressingMode.Implied or AddressingMode.Accumulator
             ? BusCycle.ReadImplied
@@ -214,6 +260,7 @@ internal sealed partial class CpuCore
 
     private void PrepareIndexedAccess(ushort baseAddress, byte index)
     {
+        tentativeIndexedReadHeld = false;
         effectiveAddress = unchecked((ushort)(baseAddress + index));
         // The low-byte adder supplies the bus before the page carry reaches the high byte.
         ushort tentativeAddress = WithPageOf(baseAddress, effectiveAddress);
@@ -222,7 +269,9 @@ internal sealed partial class CpuCore
 
     private void CompleteTentativeIndexedRead(byte readData)
     {
-        if (WritesRegisterToMemory)
+        if (operation is Operation.Ahx or Operation.Tas or Operation.Shy or Operation.Shx)
+            PrepareUnstableIndexedStore();
+        else if (WritesRegisterToMemory)
             PrepareWriteCycle(effectiveAddress, RegisterStoreByte(), BusCycle.WriteResult);
         else if (ModifiesMemory || BusAddress != effectiveAddress)
             PrepareReadCycle(effectiveAddress, BusCycle.ReadOperand);

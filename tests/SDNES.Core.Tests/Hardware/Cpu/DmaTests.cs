@@ -1,0 +1,265 @@
+using SDNES.Cartridges;
+using SDNES.Hardware;
+
+namespace SDNES.Core.Tests.Hardware.Cpu;
+
+[TestClass]
+public sealed class DmaTests
+{
+    [TestMethod]
+    [DataRow(false, 513)]
+    [DataRow(true, 514)]
+    public void OamTransferUsesAlternatingReadsAndWritesAfterTheHalt(bool padWithThreeCycles, int haltedCycles)
+    {
+        byte[] setup = padWithThreeCycles ? [0xA5, 0x00] : [];
+        Motherboard board = CreateBoard([.. setup, 0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA]);
+        FindAtDataPhase(board, 0x4014, read: false);
+        CloseCycle(board);
+        ushort heldAddress = board.Cpu.Core.BusAddress;
+
+        Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+        CloseCycle(board);
+        if (haltedCycles == 514)
+        {
+            Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+            CloseCycle(board);
+        }
+
+        for (int offset = 0; offset < 256; offset++)
+        {
+            Assert.IsTrue(board.CpuRead.Value && board.Cpu.DmaGetCycle);
+            Assert.AreEqual(0x8200 + offset, board.CpuAddress.Value);
+            Assert.AreEqual(heldAddress, board.Cpu.Core.BusAddress);
+            CloseCycle(board);
+
+            Assert.IsFalse(board.CpuRead.Value || board.Cpu.DmaGetCycle);
+            Assert.AreEqual(0x2004, board.CpuAddress.Value);
+            CloseCycle(board);
+            Assert.AreEqual(ExpectedOamByte(offset), board.Ppu.ReadPhysicalOam(offset));
+        }
+
+        Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(heldAddress + 1, board.Cpu.Core.BusAddress);
+    }
+
+    [TestMethod]
+    public void ConsecutiveWritesTo4014ReplaceThePageBeforeTheFirstReadHalt()
+    {
+        Motherboard board = CreateBoard([0x0E, 0x14, 0x40, 0xEA]); // ASL $4014
+        FindAtDataPhase(board, 0x4014, read: false);
+        Assert.AreEqual(0x40, board.CpuData.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0x4014, board.CpuAddress.Value);
+        Assert.IsFalse(board.CpuRead.Value);
+        AdvanceToDataPhase(board);
+        Assert.AreEqual(0x80, board.CpuData.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0x8003, board.CpuAddress.Value);
+        FindAtDataPhase(board, 0x8000, read: true);
+        Assert.IsTrue(board.Cpu.DmaGetCycle);
+        Assert.AreEqual(0x8003, board.Cpu.Core.BusAddress);
+    }
+
+    [TestMethod]
+    public void DmcLoadHoldsOnTheSecondGetAndFetchesAfterDummyRead()
+    {
+        Motherboard board = CreateBoard([0xA9, 0x80, 0x8D, 0x10, 0x40, 0xA9, 0x10, 0x8D, 0x15, 0x40,
+            0xEA, 0xEA, 0xEA, 0xEA, 0xEA]);
+        FindAtDataPhase(board, 0x4015, read: false);
+        int haltAfter = board.Cpu.DmaGetCycle ? 4 : 3;
+        for (int elapsed = 0; elapsed < haltAfter; elapsed++)
+            CloseCycle(board);
+
+        Assert.AreEqual((ushort)1, board.Cpu.Apu.Dmc.BytesRemaining);
+        ushort heldAddress = board.Cpu.Core.BusAddress;
+        Assert.IsTrue(board.Cpu.DmaGetCycle);
+        Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+        Assert.AreEqual(heldAddress, board.Cpu.Core.BusAddress);
+        CloseCycle(board);
+        Assert.AreEqual(0xC000, board.CpuAddress.Value);
+        Assert.AreEqual(heldAddress, board.Cpu.Core.BusAddress);
+        CloseCycle(board);
+        Assert.IsTrue(board.Cpu.Apu.Dmc.InterruptRequested);
+        Assert.IsFalse(board.Cpu.Apu.Dmc.BufferEmpty);
+        Assert.AreEqual((ushort)0, board.Cpu.Apu.Dmc.BytesRemaining);
+        Assert.AreEqual(heldAddress, board.CpuAddress.Value);
+        bool heldOpcodeFetch = board.Cpu.Core.OpcodeFetchPending;
+        CloseCycle(board);
+        Assert.AreNotEqual(heldOpcodeFetch, board.Cpu.Core.OpcodeFetchPending);
+    }
+
+    [TestMethod]
+    public void DmcGetInsertsAReadGapAndOamRetriesTheSameOffset()
+    {
+        Motherboard board = CreateBoard([0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA]);
+        FindAtDataPhase(board, 0x8208, read: true);
+        board.Cpu.Apu.Dmc.LatchReaderEnable(true, board.Cpu.DmaGetCycle);
+
+        int oamReadsBeforeDmc = 0;
+        for (int elapsed = 0; board.CpuAddress.Value != 0xC000 && elapsed < 12; elapsed++)
+        {
+            if (board.CpuAddress.Value is >= 0x8208 and < 0x8300)
+                oamReadsBeforeDmc++;
+            CloseCycle(board);
+        }
+        Assert.AreEqual(0xC000, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(board.Cpu.Core.BusAddress, board.CpuAddress.Value);
+        Assert.IsTrue(board.CpuRead.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0x8208 + oamReadsBeforeDmc, board.CpuAddress.Value);
+
+        for (int elapsed = 0; elapsed < 512 && board.CpuAddress.Value != 0x8006; elapsed++)
+            CloseCycle(board);
+        for (int offset = 0; offset < 256; offset++)
+            Assert.AreEqual(ExpectedOamByte(offset), board.Ppu.ReadPhysicalOam(offset));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ResetDiscardsBufferedOamByteUnlessThePutAlreadyCloses(bool resetAtClosingPut)
+    {
+        Motherboard board = CreateBoard([0xA9, 0x82, 0x8D, 0x14, 0x40, 0xEA]);
+        FindAtDataPhase(board, 0x8200, read: true);
+        if (resetAtClosingPut)
+            CloseCycle(board);
+        board.Reset.RequestWarmReset();
+        CloseCycle(board);
+        Assert.IsFalse(board.Reset.ResetN.Value || board.M2Driven.Value);
+        Assert.AreEqual(resetAtClosingPut ? (byte)0x5A : (byte)0, board.Ppu.ReadPhysicalOam(0));
+        CloseCycle(board);
+        Assert.IsTrue(board.Reset.ResetN.Value && board.M2Driven.Value);
+        Assert.IsFalse(board.M2.Value);
+        Assert.AreNotEqual(0x2004, board.CpuAddress.Value);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AbortedReloadOnlyHoldsAReadOnItsSingleHaltOpportunity(bool attemptFallsOnWrite)
+    {
+        byte opcode = attemptFallsOnWrite ? (byte)0x8D : (byte)0xAD; // STA/LDA $0010
+        Motherboard board = CreateBoard([opcode, 0x10, 0x00, 0xEA]);
+        CloseCycle(board);
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x8000);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+
+        var dmc = board.Cpu.Apu.Dmc;
+        dmc.LatchRateControl(0x0F);
+        dmc.LatchReaderEnable(true, writeOnGet: true);
+        for (int elapsed = 0; elapsed < 428 + 7 * 54 - 3; elapsed++)
+            dmc.ClockCpuBoundary();
+        CloseCycle(board);
+        dmc.LatchFetchedByte(0xFF);
+        CloseCycle(board);
+        CloseCycle(board);
+        Assert.AreEqual(0x0010, board.CpuAddress.Value);
+        Assert.AreEqual(!attemptFallsOnWrite, board.CpuRead.Value);
+
+        CloseCycle(board);
+        Assert.AreEqual(attemptFallsOnWrite ? 0x8003 : 0x0010, board.CpuAddress.Value);
+        CloseCycle(board);
+        Assert.AreEqual(attemptFallsOnWrite ? 0x8004 : 0x8003, board.CpuAddress.Value);
+        Assert.IsTrue(dmc.BufferEmpty);
+    }
+
+    [TestMethod]
+    [DataRow(0x15)]
+    [DataRow(0x16)]
+    [DataRow(0x17)]
+    public void DmcDuringAControllerReadUsesSeparateExternalAndInternalAddressPaths(int lowAddress)
+    {
+        Motherboard board = CreateBoard([0xAD, 0x16, 0x40, 0xEA], (byte)lowAddress);
+        CloseCycle(board);
+        // A three-cycle address fetch from GET reaches the port on PUT.
+        Assert.IsTrue(board.Cpu.DmaGetCycle);
+        board.Cpu.Core.PrepareOpcodeFetchAt(0x8000);
+        board.Cpu.DriveCpuBusPins();
+        board.SettleCpuMemoryPins();
+
+        var dmc = board.Cpu.Apu.Dmc;
+        dmc.LatchRateControl(0x0F);
+        dmc.LatchSampleLength(2);
+        dmc.LatchReaderEnable(true, writeOnGet: true);
+        for (int byteIndex = 0; byteIndex < lowAddress; byteIndex++)
+            dmc.LatchFetchedByte(0);
+        for (int elapsed = 0; elapsed < 428 + 7 * 54 - 3; elapsed++)
+            dmc.ClockCpuBoundary();
+
+        CloseCycle(board);
+        CloseCycle(board);
+        CloseCycle(board);
+        Assert.AreEqual(0x4016, board.CpuAddress.Value);
+        Assert.IsFalse(board.ControllerRead1N.Value);
+        CloseCycle(board); // DMC dummy read.
+        CloseCycle(board); // Held PUT aligns the sample get.
+        Assert.IsFalse(board.ControllerRead1N.Value);
+        CloseCycle(board);
+        Assert.AreEqual(0xC000 | lowAddress, board.CpuAddress.Value);
+        Assert.AreEqual(lowAddress != 0x16, board.ControllerRead1N.Value);
+        Assert.AreEqual(lowAddress != 0x17, board.ControllerRead2N.Value);
+        AdvanceToDataPhase(board);
+        if (lowAddress == 0x15)
+        {
+            board.Cpu.Apu.Status.AssertFrameInterrupt(inhibited: false);
+            Assert.AreEqual(0xBF, board.CpuData.Value);
+            CloseCycle(board);
+            Assert.IsFalse(board.Cpu.Apu.Status.FrameInterruptRequested);
+        }
+        else
+        {
+            Assert.AreEqual(0xA0, board.CpuData.Value);
+            Assert.AreEqual(0x1F, board.CpuData.ConflictMask);
+            Assert.AreEqual(0xFF, board.CpuData.KnownMask);
+        }
+    }
+
+    private static Motherboard CreateBoard(byte[] instructions, byte? sampleOffset = null)
+    {
+        byte[] program = new byte[16384];
+        Array.Fill(program, (byte)0xEA);
+        instructions.CopyTo(program, 0);
+        if (sampleOffset is byte offsetInPage)
+            program[offsetInPage] = 0xBF;
+        for (int offset = 0; offset < 256; offset++)
+            program[0x0200 + offset] = (byte)(offset ^ 0x5A);
+        program[0x3FFC] = 0x00;
+        program[0x3FFD] = 0x80;
+        var cartridge = NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal, program, new byte[8192]);
+        return new Motherboard(cartridge);
+    }
+
+    private static byte ExpectedOamByte(int offset) =>
+        (byte)((offset ^ 0x5A) & ((offset & 3) == 2 ? 0xE3 : 0xFF));
+
+    private static void FindAtDataPhase(Motherboard board, ushort address, bool read)
+    {
+        for (int edge = 0; edge < 24000; edge++)
+        {
+            board.StepClockEdge();
+            if (board.CpuAddress.Value == address && board.CpuRead.Value == read && board.Cpu.CpuCyclePhase == 12)
+                return;
+        }
+        Assert.Fail($"CPU bus did not reach ${address:X4} ({(read ? "read" : "write")}).");
+    }
+
+    private static void AdvanceToDataPhase(Motherboard board)
+    {
+        while (board.Cpu.CpuCyclePhase != 12)
+            board.StepClockEdge();
+    }
+
+    private static void CloseCycle(Motherboard board)
+    {
+        do
+        {
+            board.StepClockEdge();
+        }
+        while (!board.Cpu.CpuCycleBoundary);
+    }
+}

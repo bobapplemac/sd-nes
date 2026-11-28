@@ -2,7 +2,7 @@ using SDNES.Hardware.Apu;
 
 namespace SDNES.Hardware.Cpu;
 
-internal sealed class Rp2A03G(
+internal sealed partial class Rp2A03G(
     Signal masterClock,
     Signal resetN,
     Signal nmiN,
@@ -23,6 +23,7 @@ internal sealed class Rp2A03G(
     private const int M2RisePhase = 9;
     private const int WriteDriveStartPhase = 12;
     private const ushort ApuStatusAddress = 0x4015;
+    private const ushort OamDmaAddress = 0x4014;
     private const ushort Controller1Address = 0x4016;
     private const ushort Controller2Address = 0x4017;
 
@@ -56,6 +57,7 @@ internal sealed class Rp2A03G(
         CompleteCpuCycle();
         DmaGetCycle = !DmaGetCycle;
         Apu.ClockCpuBoundary(DmaGetCycle);
+        SelectCpuBusOwner();
         if (!DmaGetCycle && pendingControllerOutput is byte nextControllerOutput)
         {
             // OUT0–2 publish only when the APU phase enters PUT.
@@ -79,6 +81,7 @@ internal sealed class Rp2A03G(
         else
         {
             Apu.AssertReset();
+            ClearDmaOnReset();
             pendingControllerOutput = null;
         }
 
@@ -91,33 +94,46 @@ internal sealed class Rp2A03G(
         m2Driven.Value = resetN.Value;
         m2.Value = m2Driven.Value && CpuCyclePhase >= M2RisePhase;
         busValid.Value = resetN.Value;
-        address.Value = Core.BusAddress;
-        read.Value = Core.BusRead;
+        address.Value = busOwner switch
+        {
+            CpuBusOwner.OamRead => (ushort)((oamSourcePage << 8) | oamSourceOffset),
+            CpuBusOwner.OamWrite => 0x2004,
+            CpuBusOwner.DmcRead => Apu.Dmc.ReaderAddress,
+            _ => Core.BusAddress
+        };
+        read.Value = busOwner == CpuBusOwner.Core ? Core.BusRead : busOwner != CpuBusOwner.OamWrite;
 
         // The RP2A03G's controller selects follow the entire read cycle.
         bool reading = busValid.Value && read.Value;
-        controllerRead1N.Value = !(reading && address.Value == Controller1Address);
-        controllerRead2N.Value = !(reading && address.Value == Controller2Address);
+        controllerRead1N.Value = !(reading && InternalReadAddress == Controller1Address);
+        controllerRead2N.Value = !(reading && InternalReadAddress == Controller2Address);
         out0.Value = (controllerOutputLatch & 1) != 0;
         out1.Value = (controllerOutputLatch & 2) != 0;
         out2.Value = (controllerOutputLatch & 4) != 0;
 
         if (busValid.Value && !read.Value && CpuCyclePhase >= WriteDriveStartPhase)
-            dataDriver.Drive(Core.BusWriteData);
+            dataDriver.Drive(busOwner == CpuBusOwner.OamWrite ? oamBufferedByte!.Value : Core.BusWriteData);
         else
             dataDriver.Release();
     }
 
     private void CompleteCpuCycle()
     {
-        bool irqN = cartridgeIrqN.Value && !Apu.Status.FrameInterruptRequested;
+        bool irqN = cartridgeIrqN.Value && !Apu.Status.FrameInterruptRequested && !Apu.Dmc.InterruptRequested;
         Core.SampleInterruptLines(nmiN.Value, irqN);
+        if (busOwner != CpuBusOwner.Core)
+        {
+            CompleteHeldOrDmaCycle();
+            return;
+        }
 
         if (!Core.BusRead)
         {
             internalRetainedData = Core.BusWriteData;
             if (Core.BusAddress == Controller1Address)
                 pendingControllerOutput = (byte)(internalRetainedData & 7);
+            else if (Core.BusAddress == OamDmaAddress)
+                RequestOamTransfer(internalRetainedData);
             else if (Core.BusAddress is >= 0x4000 and <= 0x4017)
                 Apu.LatchRegisterWrite(Core.BusAddress, internalRetainedData, DmaGetCycle);
             ExternalTransferCompleted = true;
@@ -125,19 +141,27 @@ internal sealed class Rp2A03G(
             return;
         }
 
+        Core.CompleteBusCycle(SampleCoreRead());
+    }
+
+    private byte SampleCoreRead()
+    {
         if (Core.BusAddress == ApuStatusAddress)
         {
             // The peripheral supplies the internal data path while the external bus floats.
-            byte status = Apu.SampleStatusAndAcknowledgeFrameInterrupt(internalRetainedData);
-            Core.CompleteBusCycle(status);
-            return;
+            return Apu.SampleStatusAndAcknowledgeFrameInterrupt(internalRetainedData);
         }
 
-        if (dataBus.KnownMask != byte.MaxValue)
-            throw new UndefinedCpuReadException(Core.BusAddress, dataBus.KnownMask);
-
-        internalRetainedData = dataBus.Value;
+        internalRetainedData = SampleExternalData();
         ExternalTransferCompleted = true;
-        Core.CompleteBusCycle(internalRetainedData);
+        return internalRetainedData;
+    }
+
+    private byte SampleExternalData()
+    {
+        if (dataBus.KnownMask != byte.MaxValue)
+            throw new UndefinedCpuReadException(address.Value, dataBus.KnownMask);
+
+        return dataBus.Value;
     }
 }

@@ -129,7 +129,8 @@ internal sealed class Motherboard
         controller2ReadBuffer.DriveCpuDataPins();
 
         bool nromWriteContention = Cartridge is not null && !CartridgeRomSelectN.Value && !CpuRead.Value;
-        CpuData.Resolve(nromWriteContention ? byte.MaxValue : (byte)0);
+        bool dmaControllerContention = Cartridge is not null && !CartridgeRomSelectN.Value && Cpu.DmaControllerReadOverlap;
+        CpuData.Resolve(nromWriteContention ? byte.MaxValue : dmaControllerContention ? (byte)0x1F : (byte)0);
     }
 
     public void SettlePpuMemoryPins()

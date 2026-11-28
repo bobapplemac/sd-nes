@@ -16,10 +16,11 @@ internal sealed class AudioProcessingUnit
     public PulseChannel Pulse2 { get; } = new(pulseOne: false);
     public TriangleChannel Triangle { get; } = new();
     public NoiseChannel Noise { get; } = new();
+    public DeltaModulationChannel Dmc { get; } = new();
     public int FrameSequenceAge { get; private set; }
     public bool FiveStepMode => fiveStepMode;
     public bool FrameIrqInhibited => (lastFrameControl & 0x40) != 0;
-    public AudioLevels ChannelLevels => new(Pulse1.DigitalLevel, Pulse2.DigitalLevel, Triangle.DigitalLevel, Noise.DigitalLevel, 0);
+    public AudioLevels ChannelLevels => new(Pulse1.DigitalLevel, Pulse2.DigitalLevel, Triangle.DigitalLevel, Noise.DigitalLevel, Dmc.DigitalLevel);
 
     public byte SampleStatusAndAcknowledgeFrameInterrupt(byte retainedInternalData)
     {
@@ -32,6 +33,10 @@ internal sealed class AudioProcessingUnit
             status |= 0x04;
         if (Noise.Length.Value != 0)
             status |= 0x08;
+        if (Dmc.BytesRemaining != 0)
+            status |= 0x10;
+        if (Dmc.InterruptRequested)
+            status |= 0x80;
         return status;
     }
 
@@ -58,11 +63,16 @@ internal sealed class AudioProcessingUnit
             case 0x400C: Noise.LatchEnvelopeAndLengthHalt(data); break;
             case 0x400E: Noise.LatchTimerAndMode(data); break;
             case 0x400F: Noise.LatchLengthReload(data); break;
+            case 0x4010: Dmc.LatchRateControl(data); break;
+            case 0x4011: Dmc.LatchDirectLevel(data); break;
+            case 0x4012: Dmc.LatchSampleStart(data); break;
+            case 0x4013: Dmc.LatchSampleLength(data); break;
             case 0x4015:
                 Pulse1.Length.SetEnabled((data & 0x01) != 0);
                 Pulse2.Length.SetEnabled((data & 0x02) != 0);
                 Triangle.Length.SetEnabled((data & 0x04) != 0);
                 Noise.Length.SetEnabled((data & 0x08) != 0);
+                Dmc.LatchReaderEnable((data & 0x10) != 0, writeOnGet);
                 break;
             case 0x4017:
                 lastFrameControl = data;
@@ -98,6 +108,7 @@ internal sealed class AudioProcessingUnit
         Triangle.Length.ApplyLengthRegisterWrites();
         Noise.Length.ApplyLengthRegisterWrites();
         Triangle.ClockTimer();
+        Dmc.ClockCpuBoundary();
         if (enteringGet)
         {
             Pulse1.ClockTimer();
@@ -117,6 +128,7 @@ internal sealed class AudioProcessingUnit
         Pulse2.WarmReset();
         Triangle.WarmReset();
         Noise.WarmReset();
+        Dmc.WarmReset();
     }
 
     public void ReleaseReset(bool firstCycleGet)

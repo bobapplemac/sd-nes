@@ -4,13 +4,16 @@
 
 On 2026-11-27 the project owner delegated autonomous work for the unattended session. This record carries the authorization across context compactions and subsequent iterations of the same session. It ends when the owner returns and supersedes the delegation, withdraws it, or the unattended work concludes. Standing decision and acceptance authority remains with the project owner.
 
+At each handoff or goal continuation, read D29 and the recorded G0 assessment below, then resume from the first actionable package in the ordered backlog. The recorded provisional G0 decision satisfies the production prerequisite for this session. Newer owner instructions govern if they change or end the delegation.
+
 - Continue remaining planning packages in dependency order without routine approval requests. Review each package for completeness, consistency and actionable requirements. Apply the established digital fidelity boundary, source quality requirements and evidence policy. Maintain the applicable specifications, decisions, validation plan, traceability and implementation backlog. Advance independent work when a material question prevents completion of another package.
 - The project owner expressly permits the executing agent to give provisional G0 authorization on the owner's behalf only if the existing readiness criteria are substantively satisfied. Record reviewed evidence, decisions, assumptions and remaining owner review items before enabling any production work. Until then, production implementation and scaffolding remain unauthorized.
 - After provisional G0, work through the approved implementation packages in dependency order, complete associated automated validation and make incremental local Git commits at meaningful completion boundaries. Follow the repository's MIT and third-party licensing rules, commercial ROM safeguards and runtime AI exclusion.
 - Mark an implemented component with sufficient validation as provisionally validated and awaiting owner source review. Dependent work may use it when its contract and automated validation suffice. Final owner VAL-012 source acceptance for major components remains mandatory. Keep a consolidated queue with source entry points, representative hardware paths, significant decisions, assumptions, validation results, known limits and questions requiring owner judgment.
+- Resolve ordinary uncertainties with applicable references and reversible, documented digital conventions. Record material architectural changes, significant fidelity compromises, scope changes and later milestone decisions for the owner. Advance unaffected work while those decisions are pending.
 - Continue across package and milestone boundaries while meaningful authorized work remains. Stop when independent work is exhausted, a material owner decision blocks all remaining work, or execution resources prevent further progress. Deliver a consolidated report covering work, validation, commits, remaining work and prioritized review paths.
 
-[G0 criteria and roadmap](Roadmap.md) · [Planning assignments](PlanningBacklog.md) · [VAL-012](../Validation/ValidationStrategy.md#source-review-val-012)
+[Decision register](Decisions.md) · [G0 criteria and roadmap](Roadmap.md) · [Planning assignments](PlanningBacklog.md) · [Implementation packages](ImplementationBacklog.md) · [VAL-012](../Validation/ValidationStrategy.md#source-review-val-012)
 
 ## Release review
 

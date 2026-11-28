@@ -38,6 +38,8 @@ The standard suite requires only the SDK, test packages and repository-authored 
 
 External fixture runners remain opt-in. For a locally obtained file, record the pinned revision, SHA-256, applicable configuration, execution budget and outcome in the run record. The harness has no download behavior. Keep optional third-party ROMs outside distributed project artifacts unless permission is affirmatively established. A missing local fixture is reported as unavailable. Keep independent directed tests mandatory, and report the external evidence still missing from release claims.
 
+The I15 [canonical board run](../../tests/SDNES.Core.Tests/Hardware/ReferenceBoardTests.cs) used repository-authored NROM-128 PRG/CHR bytes, vertical mirroring, a cold reset and a 2,200,000-master-transition budget. It observed a programmed palette entry in the pixel stream, nonzero pulse output, /NMI assertion and one NMI handler increment before testing warm reset retention. A separate master-edge trace passed all four specified startup alignments. No independent SingleStepTests, Blargg or AccuracyCoin fixture was staged for this run. Their execution remains open for release qualification. Commercial images were not used.
+
 | Optional source | Applicability and verdict |
 |---|---|
 | [SingleStepTests NES at 2f6980a](https://github.com/SingleStepTests/65x02/tree/2f6980a2d95757486c7bee24355c360e40e2a224/nes6502) | MIT data. Compare CPU-cycle trace tuples and final state, with status-bit normalization and the documented JAM convention. Use flat fixture memory. DMA and board behavior have separate oracles. |

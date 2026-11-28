@@ -153,6 +153,8 @@ internal sealed partial class Rp2C02G
         if (resetN.Value)
         {
             transitionsUntilInitialDot = startupPhaseOffset;
+            // With no offset, the reset release itself establishes raster 0:0.
+            DotBoundary = startupPhaseOffset == 0;
             return true;
         }
 

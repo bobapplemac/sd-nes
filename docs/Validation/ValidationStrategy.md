@@ -15,15 +15,93 @@ Every mandatory requirement must have a verification method and an assigned work
 | VAL-009 | Determinism/inspection | Same initial state and input events produce equivalent traces; observers never change behavior; run vs synchronous stepping |
 | VAL-010 | Frontends | Pixel/audio event handling, pause/step and shared state, inspection and trace correctness, simultaneous consumers |
 | VAL-011 | Reference release | Required coverage complete, unresolved gaps reviewed, selected games demonstrated without hacks; no speed requirement |
+| VAL-012 | Source as a technical reference | Human review of organization, state, interconnections, behavior, naming quality and software complexity under PRJ-R010 |
 
 ## Test design
-Use focused unit tests, edge-by-edge traces, known test programs, reference comparisons and physical captures where feasible. Record exact source/fixture, hardware applicability, initial state, inputs and expected results. Distinguish CPU-cycle validation from master-edge validation: a cycle-level dataset alone does not establish half-cycle behavior. Likewise a video screenshot is not proof of correct fetch timing. Use legal user-supplied game images; no bundled proprietary ROMs.
+Use focused tests, edge-by-edge traces, established suites, published captures and reference comparisons. Record source and revision, hardware applicability, initial state, inputs, expected results and oracle resolution. Where the model specifies a deterministic abstraction, use explicit contract-derived expectations for that abstraction and established fixtures for resulting behavior. Distinguish verification at CPU-cycle, PPU-dot and master-edge resolution. New physical measurements are outside initial development. Use legally obtained local commercial game images.
+
+## Standard suite and external oracles
+
+The standard suite requires only the SDK, test packages and repository-authored fixtures. Directed component tests arrange pin levels and initial register/storage states through internal fixture access. Integration tests assemble small synthetic NROM images in memory and exercise the public loading, timing and observation contracts. Fixture setup may initialize internal state before stepping. Runtime paths and board connections remain the normal implementation. Every test uses a bounded edge or cycle budget so a stalled result fails explicitly. Capture expected versus observed state and the local trace on failure.
+
+| Case family | Required standard oracle |
+|---|---|
+| VAL-CLOCK-001 | Begin at defined clock level. Over 48 transitions expect 24 rising and 24 falling, two CPU cycles, six PPU dots and the documented offsets 0/9/12/24. Compare paused edge, dot and cycle stepping at matching final edges. |
+| VAL-BOARD-001 | Enumerate all U3 decode combinations in P06, include reset and undriven M2, and check boundary aliases. Hold U2 ALE high across two AD changes and check transparent output, then close and check retention. |
+| VAL-SRAM and VAL-BUS | Use the directed values in this document. Independently enumerate driver truth cases, including release, agreement, conflict and retention. |
+| VAL-CPU-001–007 | Use the operation and addressing tables, directed cases and independent ALU arithmetic. Standard tests provide a synthetic case for each opcode and conditional address path. A pinned external corpus expands cases and validates cycle/data traces. |
+| VAL-SOC-001–007 and VAL-APU-001–009 | Use the explicit P10/P11 edge/event traces and hardware-derived register outcomes. Include a full OAM transfer, DMC under both parities and isolated/integrated IRQ sampling. |
+| VAL-PPU-001–008 | Use P12 frame counts, directed register, signal, sprite and palette fixtures, and the referenced fetch schedule. Include all four alignments and preserve independent assertions for /NMI and CPU capture. |
+| VAL-CART-001/002 and VAL-IO-001 | Use synthetic bytes, address sentinels and button patterns defined in P13. Include an end-to-end headless run with a generated reset vector that writes WRAM and emits a deterministic raster. |
+| VAL-API-001–003 and VAL-UI-001–004 | Use replay, trace, inspection and frontend acceptance fixtures from ARC-005–007 and UI-001–008. The core runs without a frontend or AI dependency. |
+| VAL-012 | Use documented owner source review of each major component. Record acceptance separately from test verdicts. |
+
+External fixture runners remain opt-in. For a locally obtained file, record the pinned revision, SHA-256, applicable configuration, execution budget and outcome in the run record. The harness has no download behavior. Keep optional third-party ROMs outside distributed project artifacts unless permission is affirmatively established. A missing local fixture is reported as unavailable. Keep independent directed tests mandatory, and report the external evidence still missing from release claims.
+
+| Optional source | Applicability and verdict |
+|---|---|
+| [SingleStepTests NES at 2f6980a](https://github.com/SingleStepTests/65x02/tree/2f6980a2d95757486c7bee24355c360e40e2a224/nes6502) | MIT data. Compare CPU-cycle trace tuples and final state, with status-bit normalization and the documented JAM convention. Use flat fixture memory. DMA and board behavior have separate oracles. |
+| [Blargg test ROM mirror at ee8e6b4](https://github.com/christopherpow/nes-test-roms/tree/ee8e6b49277a47746bf2f3fb602f11b2b42b9e38) | Use source and per-program readmes for cold/warm CPU and APU reset, vblank/NMI, sprite and DMA. For a fixture with an SRAM result protocol, require the signature and explicit final pass byte from its source. Use reported display result for older suites. Qualification includes a dry inspection of the ROM's actual geometry. Keep files requiring PRG RAM or other unsupported cartridge hardware outside the canonical runner. |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | Spot-check the named IRQ, DMA and PPU subtests on supported cartridge geometry. Record exact revision and success variant before consuming results. Do not infer hardware applicability from a universal pass/fail label. |
+
+External data cannot change hardware behavior at runtime. A mismatch first triggers an applicability check, source audit and comparison of the first divergent boundary.
 
 ## Trace format to specify
 Master-edge index, signal names/widths, drive/unknown masks as needed, value, sampling convention, source/hardware revision and input events. Decide stable trace encoding and comparison policy before coding. Diagnostic traces record selected signals rather than requiring unconditional capture. No performance targets.
 
+## SRAM and shared bus ordering
+
+These are planned deterministic digital contract cases under VAL-002/003. Use the pin truth table for device expectations and a synthetic bus fixture for deliberate same-timestamp changes. Run the board sequence against the corresponding M2 and reset boundaries. [Approved ordering](../Architecture/ExecutionBaseline.md#what-the-same-edge-rules-protect) · [SRAM pin and data behavior](../Hardware/MotherboardEvidence.md#cpu-decode-and-memory)
+
+| Case | Stimulus and expected result |
+|---|---|
+| VAL-SRAM-001 | Open a write at $0010 with $3C on the settled bus. Resolve $96 during the same open window and confirm storage still holds its original value. Close by /CE, /WE, and both in separate runs. At closure publish $0011 and change the source's pending contribution to $C7 or release it, as appropriate to the control path. Before resolution the SRAM must see the prior resolved $96 and its known mask. Expect one store of $96 at $0010 and an unchanged $0011. After resolution, settle the new contributions normally. Reevaluate with the same closed controls and check the write count or equivalent fixture observable for a second store. |
+| VAL-SRAM-002 | Enable a read of a known byte and change the selected address. Each evaluation contributes the selected byte, which reaches the resolved bus within the same master timestamp. Disable /OE or /CE and verify release. Check that no additional master transition or chip divider advance occurs. |
+| VAL-SRAM-003 | Close a write with a required bit unknown after resolving a conflicting or unavailable old source. Make the newly pending contribution fully defined. The previous known mask governs closure. Expect the prescribed undefined-write diagnostic and unchanged SRAM. |
+| VAL-SRAM-004 | Assert warm reset at a natural M2 write close, then repeat at a point where reset would force a still-open write idle. The first case commits once. The second discards the unfinished write without a store. Both retain other RAM contents. |
+| VAL-BUS-001 | Seed CPU retention with $E5. Resolve a $50 driver with mask $F0 and a low driver on D6 only. Close a qualified external access. D7, D5 and D4 refresh, D6 retains through unresolved contention, and D3–D0 retain because they were undriven. Release both drivers and expect $55. Repeat the drive and release without an external completion and expect the original $E5. Check the known and conflict masks before release independently of the retained result. |
+
 ## Release rules
-Every mandatory requirement verified or explicitly marked unverified and approved as a release limitation; no claim of validated completeness while mandatory blockers remain. Known mismatches are tracked, not hidden. Preserve tests as the basis for later derivatives. A failed comparison triggers investigation of both reference and implementation.
+G0 approves sufficiently complete specifications and concrete validation plans. Implementation test execution and results are evaluated at the corresponding implementation gates. Full reference implementation conformance requires verification of every applicable mandatory requirement. A known violation of a mandatory requirement precludes a claim of full conformance.
+
+The owner may approve an experimental or incomplete release. Document affected requirements, known mismatches, unverified behavior, and the resulting limits of the release claim. Preserve tests as the basis for later derivatives. A failed comparison triggers investigation of both reference and implementation.
+
+## Source review (VAL-012)
+
+Review the affected source for each implementation package that implements or changes modeled hardware behavior. Use the approved component contracts and linked evidence to check the mapping. The review must work as a reading exercise without building or running the simulator.
+
+- Identify the hardware components and the owners of their registers, latches, memory and clock state.
+- Trace representative signals and buses through their construction-time wiring, drivers, consumers and resolution.
+- Follow representative hardware operations from input sampling through state changes and output visibility. Check that control flow and nearby rationale make important ordering dependencies and approved abstractions understandable.
+- Review names of variables, properties, methods, classes, enumerations and constants. A reader should be able to identify each hardware role and distinguish preparing a signal, sampling an input, latching a value, advancing a counter, changing a register and driving an output. Retain established nomenclature where it helps readers cross-reference hardware documentation. Prefer explicit names over unnecessary abbreviations or generic verbs such as `Process`, `Handle`, `Execute` and `Update`, and replace placeholders such as `Temp` or `State` where the specific value or state can be named. Check that comments explain rationale, dependencies and hardware exceptions.
+- Check that any indirection needed to express the behavior has a clear purpose. Record unnecessary software complexity that obscures the hardware as an acceptance finding.
+
+Record the source paths and behavior reviewed, including naming findings and their disposition, with the implementation work package. For example, a source review of the WRAM write must be able to trace U3 selection, the SRAM's pending write window, the prior bus sample and the subsequent resolution directly from the code. VAL-SRAM-001 separately verifies the runtime behavior. Both applicable source review and functional verification are required for acceptance.
+
+Final VAL-012 acceptance of each major modeled hardware component requires recorded project-owner review of its implemented source. Agent self-review and functional test results are supporting evidence. Record owner disposition before accepting the component at its applicable implementation gate.
+
+P20 checks whether the proposed organization supports the same reading exercise before G0, using the [consolidated CPU, PPU and APU illustrations](../Planning/SourceDesignReview.md). The preliminary assessment informs specification readiness. Implementation work packages apply VAL-012 to the resulting source.
+
+## Traceability follow-up from P01
+
+| Coverage gap | Governing requirement | Resolve in | Verification to specify |
+|---|---|---|---|
+| Normal CPU and PPU pin behavior at power-on and manual reset in the successful-authentication case | PRJ-R015, SIG-R004 | P05/P06, then P09/P10/P12 and P17 | Contract-derived digital reset traces and independent CPU/PPU behavior fixtures under VAL-003/008 |
+| Physical memory inspection without hardware side effects | PRJ-R005, ARC-R005 | P15/P16, then P17 | Inspect while paused and running and compare behavior against an unobserved run. Include memory-mapped reads with side effects to distinguish inspection from bus access under VAL-009/010. |
+
+In each owning detailed spec, add a stable requirement ID for the obligation or explicitly map it to a governing requirement. Record the verification ID and implementation work package in the matrix during P19. Use the same check for mandatory prose added or retained in other detailed specs.
 
 ## Additional scope acceptance
-Verify reset behavior at the CPU and PPU interfaces under the declared successful-authentication assumption; do not claim authentication or expansion-port compatibility. Include a design/dependency review and headless execution check demonstrating that no AI service is needed to operate the simulator. Include source readability and hardware correspondence in acceptance review; test results alone do not establish internal structural fidelity.
+Verify reset behavior at the CPU and PPU interfaces under the declared successful-authentication assumption; do not claim authentication or expansion-port compatibility. Include a design/dependency review and headless execution check demonstrating that no AI service is needed to operate the simulator.
+
+## Optional local commercial fixtures
+
+VAL-007/011 may use local copies of Donkey Kong and Super Mario Bros. for opt-in integration checks. Tetris belongs to the later MMC1 expansion. The standard automated hardware suite uses synthetic or appropriately licensed validation fixtures and runs without any commercial ROMs. An absent optional file skips only that local demonstration. Keep the files out of the repository, CI inputs and distributed artifacts.
+
+| Fixture | Accepted iNES file CRC32 | Accepted NES 2.0 file CRC32 | Canonical PRG+CHR CRC32 |
+|---|---|---|---|
+| Donkey Kong (World) (Rev 1) | `E40B593B` | `053014FF` | `6F97C721` |
+| Super Mario Bros. (World) | `3337EC46` | `393A432F` | `D445F698` |
+| Nintendo's Tetris (USA), later expansion | `6D72C53A` | `D16EA396` | `1394F57E` |
+
+P17 uses the [verified cartridge metadata](../Hardware/CartridgeScope.md#verified-local-containers) to verify actual header classification, each chip's contents, and the canonical payload SHA-1. The NROM pairs must normalize to the same board and chip contents regardless of path. The initial loader must report unsupported hardware for both Tetris containers. Later, compare the NES 2.0 configuration with explicit SEROM construction from the legacy payload. The standard suite exercises the same equivalence and error rules with synthetic images.

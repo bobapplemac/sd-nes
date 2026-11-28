@@ -2,9 +2,11 @@
 
 *Software-Defined Nintendo Entertainment System — Hardware defined in software.*
 
-**Revision 0.3 · 2026-11-27 · Planning baseline, not implementation authorization**
+**Revision 0.3 follow-up · 2026-11-27 · Provisional G0 authorized**
 
-A software-defined NES, constructed from independently modeled digital hardware components. Think of an FPGA-style reconstruction written in readable C#, with the observability of a front-panel computer and laboratory instruments.
+A reference implementation of the NES as an idealized digital hardware system, constructed from independently modeled components in readable C#. Registers, functional units, signals, buses, and clocks are inspectable through the library.
+
+The human-readable C# source is a primary deliverable, at least as important as the compiled executable. It serves as a living technical reference that readers can learn from by reading the code alone.
 
 **Platform:** C# / .NET 10 · **License:** [MIT](LICENSE)
 
@@ -23,7 +25,7 @@ A software-defined NES, constructed from independently modeled digital hardware 
 
 ## Status
 
-This is the seed package, not the completed engineering specification. The project charter captures the discussion; detailed timing, hardware revisions, pinouts, component contracts and test fixtures must be researched and approved. No production implementation, repository creation or performance prototype is authorized by this package. Suggested identifiers and scope divisions may be revised during planning. Project identity: SD-NES; repository `sd-nes`; root .NET namespace `SDNES`; planned core assembly `SDNES.Core.dll`. The owner is creating the repository; agents must not create another one. See [revision history](docs/Planning/RevisionHistory.md).
+The [provisional G0 assessment](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorizes the first implementation packages under the temporary owner delegation. The [implementation backlog](docs/Planning/ImplementationBacklog.md) defines package order and validation. Final acceptance of major hardware source remains with the project owner. The library uses the `SDNES` namespace and builds `SDNES.Core.dll`. [Revision history](docs/Planning/RevisionHistory.md)
 
 ## Document conventions
 
@@ -34,4 +36,4 @@ This is the seed package, not the completed engineering specification. The proje
 
 ## Repository layout
 
-Specifications, research, validation and planning documents live under `docs/`. The root contains the README, agent instructions, license and Git ignore rules. Source and test directories will be introduced only after G0 approval.
+Specifications, research, validation and planning documents live under `docs/`. Portable library source lives under `src/` and automated tests under `tests/`.

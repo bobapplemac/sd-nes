@@ -2,7 +2,7 @@
 Revision 0.3 | Architecture intent settled; precise timing semantics open
 
 ## Clock
-The physical master oscillator is the timebase. Initial reference advances one master transition at a time, including both edges. NTSC nominal figures (approximately 21.477 MHz master, 1.790 MHz CPU, 5.369 MHz PPU) are planning context, not an approved timing table. Verify selected revisions, divider phases, M2 timing and reset behavior in hardware research. Every edge is represented; no edge skipping or batching in the reference design for performance. A half step means one transition; full step means two. CPU/PPU step modes must define boundary precisely.
+The modeled master oscillator is the timebase. The initial reference advances one master transition at a time, including both edges. A half step means one transition and a full step means two. See P05 for the nominal NTSC ratios, M2 phase table and proposed startup defaults. CPU/PPU step modes must define their boundary precisely.
 
 ## Determinism
 CLK-R001: Identical initial state and timestamped external inputs yield identical modeled state and output traces.
@@ -11,8 +11,8 @@ CLK-R003: Hardware ordering follows documented dependencies, not accidental regi
 CLK-R004: Simultaneous sampling and updates must preserve hardware semantics. Use explicit evaluate/commit separation where required; do not impose unnecessary abstractions.
 CLK-R005: Observation after an edge sees coherent settled state. No physical propagation delay simulation. Internal evaluation phases, if necessary, do not advance simulated time and are not extra public clock steps.
 
-### Open timing design
-Research required: master-to-derived clock phases; asynchronous reset/interrupt and memory control signals; latch transparency; combinational feedback; changes between sampling points; when CPU/PPU sample pins; how logical decoding and bus resolution settle. Design the simplest explicit call sequence that preserves these behaviors. If a fixed sequence is insufficient, document why and define limited settling rules, convergence/failure semantics and tests before implementing. Do not silently impose a global all-chips-update-at-once rule.
+### Execution ordering
+[P08](ExecutionBaseline.md) defines the approved shared connections and chip-owned clock and pin handling. P09–P13 specify local timing and sampling dependencies that require staged visibility or coordinated updates.
 
 ## Digital representation
 SIG-R001: Independent binary control signals normally use bool. Packed values use byte/ushort/uint/ulong with explicit width. Bit helpers and named properties are allowed. Represent unknown or undriven states where behavior requires them; never collapse them to false without evidence.
@@ -24,7 +24,9 @@ SIG-R004: Pin widths, directions, active polarity, default/reset states, drive c
 A library-owned execution controller may run a single dedicated simulation thread while the host renders UI. Synchronous stepping must be available for tests. Define pause acknowledgment, input timestamps/order, command queue policy, observer isolation, and lifecycle before implementation. Do not let observers read torn state or mutate hardware out of band. Speed control is for experimentation, not an initial throughput goal.
 
 ## Verification obligations
-Test edge counts, divider phase relationships, simultaneous sampling, dependency order, reset/interrupt timing, bus driver combinations, open bus behavior, repeated runs, and observer noninterference. Expected timing must be independently sourced. These are required categories, not complete test cases.
+Test edge counts, divider phase relationships, simultaneous sampling, dependency order, reset/interrupt timing, bus driver combinations, open bus behavior, repeated runs, and observer noninterference. Use independent expected outcomes for reference behavior and explicit contract expectations for model defaults. See [P07 signal resolution](SignalResolution.md).
 
 ## Reference reset boundary
-The selected console family is NES-001 NTSC. CIC authentication is intentionally excluded, but normal successful-authentication power-on and manual reset behavior must be preserved at the modeled CPU and PPU pins. Research the exact board's reset circuitry, timing and initialization semantics rather than adopting NES-101 reset behavior or assuming all registers clear. Expansion port functionality is excluded; account for any relevant normal unconnected signal behavior in the logical wiring contract.
+The selected console family is NES-001 NTSC. Preserve normal digital power-on and manual reset at both chips within the successful-authentication boundary. P05/P06 define deterministic defaults for the shared reset pulse, restart phase and cold RAM initialization. Expansion port functionality is outside scope. Preserve relevant unconnected signal behavior in the logical wiring contract.
+
+The approved hardware is NES-CPU-07 / RP2A03G / RP2C02G-0. See [P05 clock evidence](ClockEvidence.md) and [P06 motherboard evidence](../Hardware/MotherboardEvidence.md) for the current findings and approval gaps.

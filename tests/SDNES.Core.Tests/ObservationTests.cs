@@ -476,6 +476,60 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void DmaObservationShowsTheOamOffsetHeldAcrossADmcGet()
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x5A, 0x8D, 0x00, 0x02,  // Put a distinguishable byte at the OAM source.
+            0xA9, 0x0F, 0x8D, 0x10, 0x40,  // Fastest DMC rate.
+            0xA9, 0x01, 0x8D, 0x13, 0x40,  // 17-byte DMC sample.
+            0xA9, 0x10, 0x8D, 0x15, 0x40,  // Start DMC playback.
+            0xA2, 0x60, 0xCA, 0xD0, 0xFD,  // Delay OAM DMA until the next DMC fetch will overlap it.
+            0xA9, 0x02, 0x8D, 0x14, 0x40,
+            0x4C, 0x1E, 0x80
+        ]);
+        const string address = "Board.CpuAddress";
+        const string page = "Rp2A03G.OamDmaSourcePage";
+        const string offset = "Rp2A03G.OamDmaSourceOffset";
+        const string buffer = "Rp2A03G.OamDmaBufferedByte";
+        const string read = "Rp2A03G.OamDmaReading";
+        const string write = "Rp2A03G.OamDmaWriting";
+        const string dmcRead = "Rp2A03G.DmcDmaReading";
+        const string dmcGetPending = "Rp2A03G.DmcSampleGetPending";
+        machine.StepEdges(11_000);
+        using var trace = machine.CreateTraceCapture([address, page, offset, buffer, read, write, dmcRead, dmcGetPending], 4_096);
+        machine.StepEdges(16_000);
+
+        ObservationBatch<TraceRecord> traceBatch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, traceBatch.DroppedCount);
+        IReadOnlyList<TraceRecord> samples = traceBatch.Records;
+        Assert.AreEqual(default(SignalReading), samples.First(record => record.SignalId == offset).Reading);
+        TraceRecord firstOamRead = samples.First(record => record.SignalId == read && record.Reading.Value == 1);
+        Assert.AreEqual(2U, ReadingAt(page, firstOamRead.Edge).Value);
+        Assert.AreEqual(new SignalReading(0, 0, 0xFF, 0), ReadingAt(offset, firstOamRead.Edge));
+        TraceRecord firstOamPut = samples.First(record => record.SignalId == write && record.Reading.Value == 1);
+        Assert.AreEqual(new SignalReading(0x5A, 0, 0xFF, 0), ReadingAt(buffer, firstOamPut.Edge));
+        Assert.AreEqual(0x2004U, ReadingAt(address, firstOamPut.Edge).Value);
+
+        TraceRecord overlappingGet = samples.First(record => record.Edge > firstOamPut.Edge
+            && record.SignalId == dmcRead && record.Reading.Value == 1 && ReadingAt(offset, record.Edge).KnownMask == 0xFF);
+        SignalReading retryOffset = ReadingAt(offset, overlappingGet.Edge);
+        Assert.AreEqual(1U, ReadingAt(dmcGetPending, overlappingGet.Edge).Value);
+        Assert.AreEqual(0xC001U, ReadingAt(address, overlappingGet.Edge).Value);
+        Assert.AreEqual(default(SignalReading), ReadingAt(buffer, overlappingGet.Edge));
+        TraceRecord resumedOamRead = samples.First(record => record.Edge > overlappingGet.Edge
+            && record.SignalId == read && record.Reading.Value == 1);
+        Assert.AreEqual(retryOffset, ReadingAt(offset, resumedOamRead.Edge));
+        Assert.IsFalse(samples.Any(record => record.SignalId == offset
+            && record.Edge > overlappingGet.Edge && record.Edge <= resumedOamRead.Edge));
+        Assert.AreEqual(0x0200U + retryOffset.Value, ReadingAt(address, resumedOamRead.Edge).Value);
+        Assert.AreEqual(0U, ReadingAt(dmcGetPending, resumedOamRead.Edge).Value);
+        Assert.AreEqual(default(SignalReading), samples.Last(record => record.SignalId == offset).Reading);
+
+        SignalReading ReadingAt(string id, ulong edge) => samples.Last(record => record.SignalId == id && record.Edge <= edge).Reading;
+    }
+
+    [TestMethod]
     public void PulseObservationTracesTheProgrammedPeriodThroughDividerAndDutyToOutput()
     {
         using var machine = StartMachine(

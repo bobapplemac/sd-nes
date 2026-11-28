@@ -142,8 +142,17 @@ The MIT-licensed NROM-256 fixture at revision `fa5e13463e497626cc3c460662f9d56a0
 | 92,979,440, DMC DMA Bus Conflicts retest | Returned `$0A`. The isolated case's ordinary controller read established D0 high. A later CPU-facing sample at WRAM $0516 was $00 where the fixture expected $01, while the corresponding ROM-$FF case at $0536 was $E1 as expected. See D32. |
 | 140,814,288, APU page | A required CPU DMA sample at $0216 had known mask $E0 and faulted, with the core PC at $4001. The fixture's APU Register Activation test includes a page-2 OAM DMA while the CPU holds a register-region read. The existing resolution rules qualify ROM/controller overlaps and leave the additional actively driven WRAM collision unresolved. |
 | 163,279,440, Frame Counter IRQ retest | Returned `$01` in the isolated run. |
+| 181,219,440, Frame Counter 4-step | Returned `$01` at physical WRAM $0468. |
+| 184,159,440, Frame Counter 5-step | Returned `$01` at physical WRAM $0469. |
+| 187,099,440, Delta Modulation Channel | Returned `$01` at physical WRAM $046A. |
+| 127,099,440, DMC Reload Timing | Returned `$06` at physical WRAM $0497. Error 1 means the six-pair open-bus comparison failed. |
+| 130,039,440, DMC Playback Rate | Returned `$01` at physical WRAM $0498. |
 | 224,759,440, PPU timing page | Vblank beginning returned `$01`. Vblank end was still `$03`. Remaining cases on that page were unrun. |
 | 310,639,440, Vblank end retest | Returned `$01` in the isolated run. The seven sampled flags matched `01 01 01 01 00 00 00`. |
+
+The four- and five-step cases observe pulse length through timed $4015 reads. The [directed APU tests](../../tests/SDNES.Core.Tests/Hardware/Apu/AudioProcessingUnitTests.cs) also check the triangle linear and length counters immediately before and at every scheduled quarter-frame clock, through wrap and into the next sequence. They exercise the two frame modes independently of external bus overlap.
+
+DMC Reload Timing writes $4010 at six consecutive CPU offsets around the timer reload and uses two $4000 reads in each iteration to distinguish the fast and slow DMA windows. The pinned fixture's hardware key is `40 00 | 40 00 | 40 00 | 40 00 | 00 40 | 00 40`. At edge 92,099,440, physical WRAM $0500–$050B held `40 00 | 40 00 | 40 00 | 00 40 | 00 40 | 00 40`. Only the fourth pair differs. The fixture labels this the coincident-write case and expects the new rate. That difference narrows follow-up to the reload boundary. It leaves the relative phase of the timer, the register latch and the subsequent DMA halt to be distinguished by a directed trace. The playback-rate and basic channel passes remain independent of this case. [Pinned assembly and key](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L8886-L8998)
 
 D31 proposes a qualified digital rule for the WRAM case. AccuracyCoin's test accepts more than one physical outcome for the driven controller bits in OAM page-2 reads and expects the driven WRAM D5 on coincident $4015 access. Mesen 2.1.1 combines controller and external reads without requiring external ROM. Adopt the narrowly qualified low-dominant controller result as a deterministic baseline if approved, with a directed test for driver masks, status D5 and controller clock continuity. The applicable evidence does not establish a universal contention priority. [Mesen 2.1.1 DMA reads](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/NES/NesCpu.cpp#L420-L482)
 

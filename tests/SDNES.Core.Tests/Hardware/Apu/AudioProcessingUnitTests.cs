@@ -30,6 +30,46 @@ public sealed class AudioProcessingUnitTests
     }
 
     [TestMethod]
+    [DataRow(false, 29829)]
+    [DataRow(true, 37281)]
+    public void FrameSequenceClocksLengthAndLinearCountersAtTheirNtscBoundaries(bool fiveStep, int finalHalfFrame)
+    {
+        AudioProcessingUnit apu = new();
+        apu.LatchRegisterWrite(0x4017, fiveStep ? (byte)0xC0 : (byte)0x40, writeOnGet: false);
+        apu.AssertReset();
+        apu.ReleaseReset(firstCycleGet: true);
+        apu.LatchRegisterWrite(0x4015, 0x04, writeOnGet: true);
+        apu.LatchRegisterWrite(0x4008, 5, writeOnGet: true);
+        apu.LatchRegisterWrite(0x400B, 0x18, writeOnGet: true);
+
+        int elapsedCpuCycles = 0;
+        ExpectCountersAt(7456, length: 2, linear: 0);
+        ExpectCountersAt(7457, length: 2, linear: 5);
+        ExpectCountersAt(14912, length: 2, linear: 5);
+        ExpectCountersAt(14913, length: 1, linear: 4);
+        ExpectCountersAt(22370, length: 1, linear: 4);
+        ExpectCountersAt(22371, length: 1, linear: 3);
+        ExpectCountersAt(finalHalfFrame - 1, length: 1, linear: 3);
+        ExpectCountersAt(finalHalfFrame, length: 0, linear: 2);
+        ExpectCountersAt(finalHalfFrame + 1, length: 0, linear: 2);
+        Assert.AreEqual(0, apu.FrameSequenceAge);
+        ExpectCountersAt(finalHalfFrame + 1 + 7456, length: 0, linear: 2);
+        ExpectCountersAt(finalHalfFrame + 1 + 7457, length: 0, linear: 1);
+
+        void ExpectCountersAt(int expectedCpuCycles, byte length, byte linear)
+        {
+            while (elapsedCpuCycles < expectedCpuCycles)
+            {
+                elapsedCpuCycles++;
+                apu.ClockCpuBoundary(enteringGet: elapsedCpuCycles % 2 == 0);
+            }
+
+            Assert.AreEqual(length, apu.Triangle.Length.Value, $"Length counter at CPU cycle {elapsedCpuCycles}");
+            Assert.AreEqual(linear, apu.Triangle.LinearCounter, $"Linear counter at CPU cycle {elapsedCpuCycles}");
+        }
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void FourStepIrqSeparatesReadableStatusFromRequest(bool inhibit)

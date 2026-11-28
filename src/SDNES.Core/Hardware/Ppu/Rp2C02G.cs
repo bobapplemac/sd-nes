@@ -75,6 +75,7 @@ internal sealed partial class Rp2C02G
         cpuDataDriver = cpuData.ConnectDriver();
         addressDataDriver = addressDataBus.ConnectDriver();
         previousMasterClockLevel = masterClock.Value;
+        PixelAtThisEdge = null;
         previousResetN = resetN.Value;
     }
 
@@ -129,6 +130,8 @@ internal sealed partial class Rp2C02G
 
         RenderingEnabled = (Mask & 0x18) != 0;
         AdvanceAddressRegisters();
+        ClockBackgroundShifters();
+        SelectVisiblePixel();
         AdvanceMemoryPort();
     }
 
@@ -155,6 +158,7 @@ internal sealed partial class Rp2C02G
         RenderingEnabled = false;
         suppressNextVblankSet = false;
         ResetPortRegisters();
+        ResetBackgroundPipeline();
         return true;
     }
 

@@ -1,0 +1,110 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SDNES.Hardware.Ppu;
+
+namespace SDNES.Tests.Hardware.Ppu;
+
+public sealed partial class PpuRegisterAndTimingTests
+{
+    [TestMethod]
+    public void BackgroundFetchesDriveFourAddressesAndFeedTheVisiblePaletteSelector()
+    {
+        byte[] chr = new byte[8192];
+        chr[0x10] = 0x80; // Tile 1, row 0, low bitplane.
+        chr[0x28] = 0x80; // Tile 2, row 0, high bitplane.
+        var fixture = new PpuFixture(chrRom: chr);
+        fixture.AdvanceDots(261 * 341 + 1);
+        WritePpuByte(fixture, 0x2000, 1);
+        WritePpuByte(fixture, 0x2001, 2);
+        WritePpuByte(fixture, 0x23C0, 1);
+        WritePpuByte(fixture, 0x3F00, 0x0D);
+        WritePpuByte(fixture, 0x3F05, 0x11);
+        WritePpuByte(fixture, 0x3F06, 0x22);
+        fixture.WriteRegister(0, 0);
+        fixture.WriteRegister(5, 0);
+        fixture.WriteRegister(5, 0);
+        fixture.WriteRegister(1, 0x0A); // Background and its leftmost eight pixels.
+
+        fixture.AdvanceDots(321 - fixture.Ppu.Dot);
+        ushort[] expectedAddresses = [0x2000, 0x23C0, 0x0010, 0x0018];
+        byte[] expectedData = [1, 1, 0x80, 0];
+        for (int fetch = 0; fetch < expectedAddresses.Length; fetch++)
+        {
+            Assert.IsTrue(fixture.Board.PpuAle.Value);
+            Assert.IsTrue(fixture.Board.PpuReadN.Value);
+            Assert.AreEqual(expectedAddresses[fetch], fixture.Board.PpuMemoryAddress.Value);
+            fixture.AdvanceDots(1);
+            Assert.IsFalse(fixture.Board.PpuAle.Value);
+            Assert.IsFalse(fixture.Board.PpuReadN.Value);
+            Assert.AreEqual(expectedData[fetch], fixture.Board.PpuAddressData.Value);
+            fixture.AdvanceDots(1);
+        }
+
+        fixture.AdvanceDots(342 - fixture.Ppu.Dot);
+        Assert.AreEqual(new DigitalPixel(0, 0, 0x11, 0), fixture.Ppu.PixelAtThisEdge);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual(new DigitalPixel(1, 0, 0x0D, 0), fixture.Ppu.PixelAtThisEdge);
+        fixture.AdvanceDots(7);
+        Assert.AreEqual(new DigitalPixel(8, 0, 0x22, 0), fixture.Ppu.PixelAtThisEdge);
+    }
+
+    [TestMethod]
+    public void RenderingPpuDataWriteUsesTheLowAddressInsteadOfTheCpuByte()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.SetVramAddress(0x21A5);
+        fixture.AdvanceDots(8 - fixture.Ppu.Dot);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(1);
+        Assert.IsTrue(fixture.Board.PpuAle.Value);
+        Assert.AreEqual((ushort)0x21A5, fixture.Board.PpuMemoryAddress.Value);
+
+        fixture.WriteRegister(7, 0xC7);
+        fixture.AdvanceDots(1);
+        Assert.IsFalse(fixture.Board.PpuWriteN.Value);
+        Assert.AreEqual((byte)0xA5, fixture.Board.PpuAddressData.Value);
+        fixture.AdvanceDots(1);
+
+        Assert.AreEqual((byte)0xA5, fixture.Board.Ciram.ReadPhysicalByte(0x01A5));
+    }
+
+    [TestMethod]
+    [DataRow(253, 0x2206)]
+    [DataRow(254, 0x240F)]
+    public void DelayedAddressCopyMergesWithTheCoincidentRenderingScrollClock(
+        int cpuWriteDot, int expectedAddress)
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        fixture.SetVramAddress(0x21A5);
+        fixture.AdvanceDots(252 - fixture.Ppu.Dot);
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(cpuWriteDot - 252);
+        fixture.WriteRegister(6, 0x26);
+        fixture.WriteRegister(6, 0x0F);
+        fixture.AdvanceDots(3);
+
+        Assert.AreEqual((ushort)expectedAddress, fixture.Ppu.CurrentVramAddress);
+        Assert.AreEqual((ushort)expectedAddress, fixture.Ppu.TemporaryVramAddress);
+    }
+
+    [TestMethod]
+    public void DisabledRenderingUsesSelectedPaletteAndCarriesGrayscaleAndEmphasis()
+    {
+        var fixture = new PpuFixture();
+        fixture.AdvanceDots(261 * 341 + 1);
+        WritePpuByte(fixture, 0x3F05, 0x2D);
+        fixture.SetVramAddress(0x3F05);
+        fixture.WriteRegister(1, 0xA1);
+        fixture.AdvanceDots(342 - fixture.Ppu.Dot);
+
+        Assert.AreEqual(new DigitalPixel(0, 0, 0x20, 5), fixture.Ppu.PixelAtThisEdge);
+    }
+
+    private static void WritePpuByte(PpuFixture fixture, ushort address, byte value)
+    {
+        fixture.SetVramAddress(address);
+        fixture.WriteRegister(7, value);
+        fixture.AdvanceDots(3);
+    }
+}

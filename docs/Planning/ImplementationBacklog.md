@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I10 are provisionally validated. The standard suite passed 88 tests on SDK 10.0.401, including PPU clock phase, raster timing, register warmup, VRAM access and NMI suppression. Continue with I11.
+I01 is complete. I02–I11 are provisionally validated. The standard suite passed 93 tests on SDK 10.0.401, including background fetches, palette selection and selected VRAM/rendering collisions. Continue with I12.
 
 ## Foundation and hardware
 

@@ -175,7 +175,7 @@ internal sealed partial class Rp2C02G
         if (vramReadHoldoffDots > 0)
             return ReadCpuIoLatch();
 
-        ushort address = (ushort)(v & PpuAddressMask);
+        ushort address = CpuVramMemoryAddress();
         bool paletteSelected = address >= 0x3F00;
         byte readData = paletteSelected ? ReadPaletteColor(address) : vramReadBuffer;
         ushort refillAddress = paletteSelected ? (ushort)(address - 0x1000) : address;
@@ -188,7 +188,7 @@ internal sealed partial class Rp2C02G
 
     private void LatchVramDataWrite(byte writeData)
     {
-        ushort address = (ushort)(v & PpuAddressMask);
+        ushort address = CpuVramMemoryAddress();
         if (address >= 0x3F00)
             paletteRam[PaletteRamIndex(address)] = (byte)(writeData & 0x3F);
         else

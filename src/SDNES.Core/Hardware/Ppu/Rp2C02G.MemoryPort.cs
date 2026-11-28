@@ -9,13 +9,28 @@ internal sealed partial class Rp2C02G
         Data
     }
 
-    private readonly record struct MemoryAccess(ushort Address, bool Read, byte WriteData);
+    private enum MemoryReadTarget
+    {
+        CpuReadBuffer,
+        Nametable,
+        Attribute,
+        PatternLow,
+        PatternHigh,
+        Dummy
+    }
+
+    private readonly record struct MemoryAccess(
+        ushort Address, bool Read, byte WriteData, MemoryReadTarget Target = MemoryReadTarget.CpuReadBuffer);
 
     private MemoryPhase memoryPhase;
     private MemoryAccess currentMemoryAccess;
     private MemoryAccess? pendingMemoryAccess;
 
     private bool RenderingAddressingActive => RenderingEnabled && (Scanline < 240 || Scanline == PreRenderLine);
+
+    private ushort CpuVramMemoryAddress() => RenderingAddressingActive && memoryPhase != MemoryPhase.Idle
+        ? currentMemoryAccess.Address
+        : (ushort)(v & PpuAddressMask);
 
     private void QueueCpuMemoryRead(ushort address)
     {
@@ -36,19 +51,46 @@ internal sealed partial class Rp2C02G
             throw new InvalidOperationException(
                 $"PPU read at ${currentMemoryAccess.Address:X4} has undefined data (known mask ${addressDataBus.KnownMask:X2}).");
 
-        vramReadBuffer = addressDataBus.Value;
+        byte readData = addressDataBus.Value;
+        LatchPpuMemoryRead(currentMemoryAccess.Target, readData);
+        if (RenderingAddressingActive && pendingMemoryAccess is { Read: true } cpuRead
+            && cpuRead.Address == currentMemoryAccess.Address
+            && currentMemoryAccess.Target != MemoryReadTarget.CpuReadBuffer)
+        {
+            vramReadBuffer = readData;
+            pendingMemoryAccess = null;
+        }
     }
 
     private void AdvanceMemoryPort()
     {
         if (memoryPhase == MemoryPhase.Address)
         {
+            if (RenderingAddressingActive && pendingMemoryAccess is { Read: false } cpuWrite
+                && cpuWrite.Address == currentMemoryAccess.Address
+                && currentMemoryAccess.Target != MemoryReadTarget.CpuReadBuffer)
+            {
+                // A rendering-time write uses the low address byte already on the PPU path.
+                currentMemoryAccess = currentMemoryAccess with
+                {
+                    Read = false,
+                    WriteData = unchecked((byte)currentMemoryAccess.Address)
+                };
+                pendingMemoryAccess = null;
+            }
             memoryPhase = MemoryPhase.Data;
         }
         else if (pendingMemoryAccess is MemoryAccess nextAccess)
         {
+            if (RenderingAddressingActive && !nextAccess.Read)
+                nextAccess = nextAccess with { WriteData = unchecked((byte)nextAccess.Address) };
             currentMemoryAccess = nextAccess;
             pendingMemoryAccess = null;
+            memoryPhase = MemoryPhase.Address;
+        }
+        else if (PrepareRenderingFetch() is MemoryAccess renderingFetch)
+        {
+            currentMemoryAccess = renderingFetch;
             memoryPhase = MemoryPhase.Address;
         }
         else
@@ -76,28 +118,32 @@ internal sealed partial class Rp2C02G
 
     private void AdvanceAddressRegisters()
     {
+        bool cpuVramIncrement = incrementVramAddressPending;
+        incrementVramAddressPending = false;
+        if (RenderingAddressingActive)
+        {
+            ClockRenderingScroll(cpuVramIncrement);
+        }
+        else if (cpuVramIncrement)
+        {
+            int increment = (Control & 0x04) == 0 ? 1 : 32;
+            v = (ushort)((v + increment) & 0x7FFF);
+        }
+
         if (addressCopyDelayDots > 0 && --addressCopyDelayDots == 0)
         {
-            v = addressCopyValue;
+            // Related scroll loads can reach the same address latch on this dot.
+            if (RenderingAddressingActive && Dot == 257)
+                v &= addressCopyValue;
+            else if (RenderingAddressingActive && CoarseXClockDot)
+                v = (ushort)((addressCopyValue & ~HorizontalScrollMask) | (v & addressCopyValue & HorizontalScrollMask));
+            else
+                v = addressCopyValue;
             t = v;
         }
         if (vramReadHoldoffDots > 0)
             vramReadHoldoffDots--;
 
-        if (!incrementVramAddressPending)
-            return;
-
-        incrementVramAddressPending = false;
-        if (RenderingAddressingActive)
-        {
-            IncrementCoarseX();
-            IncrementFineAndCoarseY();
-        }
-        else
-        {
-            int increment = (Control & 0x04) == 0 ? 1 : 32;
-            v = (ushort)((v + increment) & 0x7FFF);
-        }
     }
 
     private void IncrementCoarseX()

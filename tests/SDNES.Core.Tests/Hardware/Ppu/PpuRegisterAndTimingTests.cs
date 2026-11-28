@@ -6,7 +6,7 @@ using SDNES.Hardware.Ppu;
 namespace SDNES.Tests.Hardware.Ppu;
 
 [TestClass]
-public sealed class PpuRegisterAndTimingTests
+public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
     [DataRow(0)]
@@ -229,10 +229,10 @@ public sealed class PpuRegisterAndTimingTests
         public Motherboard Board { get; }
         public Rp2C02G Ppu => Board.Ppu;
 
-        public PpuFixture(int startupOffset = 0)
+        public PpuFixture(int startupOffset = 0, byte[]? chrRom = null)
         {
             var cartridge = NromCartridge.Create(
-                NromVariant.Nrom128, NametableMirroring.Horizontal, new byte[16384], new byte[8192]);
+                NromVariant.Nrom128, NametableMirroring.Horizontal, new byte[16384], chrRom ?? new byte[8192]);
             Board = new Motherboard(cartridge, ppuStartupOffset: startupOffset);
             cpuDataDriver = Board.CpuData.ConnectDriver();
             Board.AdvanceSharedResetAtCpuBoundary();

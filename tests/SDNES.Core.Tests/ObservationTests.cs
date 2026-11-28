@@ -199,6 +199,68 @@ public sealed class ObservationTests
     }
 
     [TestMethod]
+    public void PulseObservationTracesTheProgrammedPeriodThroughDividerAndDutyToOutput()
+    {
+        using var machine = StartMachine(
+        [
+            0xA9, 0x01, 0x8D, 0x15, 0x40,        // Enable pulse 1 only.
+            0xA9, 0xDF, 0x8D, 0x00, 0x40,        // Duty 3, constant volume 15.
+            0xA9, 0x10, 0x8D, 0x02, 0x40,        // Program pulse 1 timer period 16.
+            0xA9, 0x18, 0x8D, 0x03, 0x40,        // Reset duty and load length 2.
+            0xA9, 0x21, 0x8D, 0x06, 0x40,        // Program pulse 2 without enabling it.
+            0x4C, 0x19, 0x80                     // JMP $8019
+        ]);
+        const string pulse1Divider = "Apu.Pulse1.TimerDivider";
+        const string pulse1Duty = "Apu.Pulse1.DutyIndex";
+        const string pulse1Level = "Apu.Pulse1Level";
+        using var trace = machine.CreateTraceCapture([pulse1Divider, pulse1Duty, pulse1Level], 128);
+        machine.StepEdges(2_500);
+
+        var batch = trace.ReadAvailable();
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        TraceRecord enabledOutput = batch.Records.First(record => record.SignalId == pulse1Level && record.Reading.Value == 15);
+        TraceRecord dutyWrap = batch.Records.First(record => record.Edge > enabledOutput.Edge
+            && record.SignalId == pulse1Duty && record.Reading.Value == 7);
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == dutyWrap.Edge
+            && record.SignalId == pulse1Divider && record.Reading.Value == 16));
+        Assert.IsTrue(batch.Records.Any(record => record.Edge == dutyWrap.Edge
+            && record.SignalId == pulse1Level && record.Reading.Value == 0));
+
+        var registers = machine.GetSnapshot("Apu.Pulse1.TimerPeriod", "Apu.Pulse1.LengthCounter",
+            "Apu.Pulse2.TimerPeriod", "Apu.Pulse2.LengthCounter", "Apu.Pulse2Level").Signals;
+        Assert.AreEqual(new SignalReading(16, 0, 0x07FF, 0), registers["Apu.Pulse1.TimerPeriod"]);
+        Assert.AreEqual(2U, registers["Apu.Pulse1.LengthCounter"].Value);
+        Assert.AreEqual(33U, registers["Apu.Pulse2.TimerPeriod"].Value);
+        Assert.AreEqual(0U, registers["Apu.Pulse2.LengthCounter"].Value);
+        Assert.AreEqual(0U, registers["Apu.Pulse2Level"].Value);
+    }
+
+    [TestMethod]
+    [DataRow(0x40, false)]
+    [DataRow(0xC0, true)]
+    public void FrameIrqObservationDistinguishesAnInhibitedStatusFromACpuRequest(int frameControl, bool fiveStep)
+    {
+        using var machine = StartMachine([0xA9, (byte)frameControl, 0x8D, 0x17, 0x40, 0x4C, 0x05, 0x80]);
+        const string status = "Apu.FrameIrqStatus";
+        const string request = "Apu.FrameIrqRequested";
+        const string inhibit = "Apu.FrameIrqInhibited";
+        const string mode = "Apu.FrameFiveStepMode";
+        using var trace = machine.CreateTraceCapture([status, request, inhibit, mode], 16);
+        machine.StepEdges(730_000);
+        var batch = trace.ReadAvailable();
+
+        Assert.AreEqual(0UL, batch.DroppedCount);
+        uint[] expectedStatus = fiveStep ? [0] : [0, 1, 0];
+        uint[] expectedMode = fiveStep ? [0, 1] : [0];
+        CollectionAssert.AreEqual(expectedStatus, batch.Records
+            .Where(record => record.SignalId == status).Select(record => record.Reading.Value).ToArray());
+        Assert.AreEqual(0U, batch.Records.Single(record => record.SignalId == request).Reading.Value);
+        CollectionAssert.AreEqual(expectedMode, batch.Records
+            .Where(record => record.SignalId == mode).Select(record => record.Reading.Value).ToArray());
+        Assert.AreEqual(1U, batch.Records.Last(record => record.SignalId == inhibit).Reading.Value);
+    }
+
+    [TestMethod]
     public void DmcTimerTraceDistinguishesTheProgrammedRateFromTheLiveDivider()
     {
         using var machine = StartMachine([0xA9, 0x0F, 0x8D, 0x10, 0x40, 0x4C, 0x05, 0x80]);

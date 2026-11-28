@@ -45,6 +45,8 @@ Trace controller reads with `Rp2A03G.Out0`, `Rp2A03G.ControllerRead1N` and `Rp2A
 
 Trace the DMC timer with `Apu.DmcReloadPeriodCpuCycles`, `Apu.DmcTimerCyclesRemaining` and `Apu.DmcBitsRemaining`. The first value follows the programmed $4010 rate. The second and third show the live divider and where the output unit is in its eight-bit sequence. They are read-only views of APU state and use the same settled edge indices as the bus observations.
 
+For either pulse channel, select `TimerPeriod`, `TimerDivider`, `DutyIndex` and `LengthCounter` under `Apu.Pulse1` or `Apu.Pulse2`. Compare them with the corresponding `Apu.Pulse1Level` or `Apu.Pulse2Level` output. Frame-counter traces expose the active mode, inhibit control, readable status and CPU request through `Apu.FrameFiveStepMode`, `Apu.FrameIrqInhibited`, `Apu.FrameIrqStatus` and `Apu.FrameIrqRequested`. Observing status leaves it available to a later $4015 read.
+
 Trace PPU register accesses with `Rp2C02G.SecondScrollWrite`, `Rp2C02G.CpuIoLatchValue` and `Rp2C02G.VramReadBuffer`. The I/O latch reports the value after applying the existing retention interval without refreshing it. The VRAM read buffer changes when memory supplies a byte. The raster observations include `Rp2C02G.DotPhase`, `Rp2C02G.OddFrame`, `Rp2C02G.RenderingEnabled` and `Rp2C02G.RegisterWarmupComplete`. `RenderingEnabled` exposes the effective renderer state alongside the written PPUMASK bits.
 
 ## Acceptance

@@ -23,7 +23,8 @@ public sealed class SingleStepCpuVectors
                 && byte.TryParse(opcode, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _))
             .Order(StringComparer.Ordinal)
             .ToArray();
-        Assert.IsNotEmpty(vectorFiles, "The configured directory has no instruction vectors.");
+        Assert.HasCount(256, vectorFiles, "Full qualification requires one pinned file for every opcode.");
+        Dictionary<byte, string> expectedHashes = ReadPinnedVectorHashes();
 
         int failures = 0;
         int scenarios = 0;
@@ -32,8 +33,10 @@ public sealed class SingleStepCpuVectors
         {
             byte opcode = byte.Parse(Path.GetFileNameWithoutExtension(file), NumberStyles.AllowHexSpecifier,
                 CultureInfo.InvariantCulture);
+            Assert.IsTrue(expectedHashes.Remove(opcode, out string? expectedHash), $"Unexpected or duplicate opcode ${opcode:X2}.");
             using FileStream source = File.OpenRead(file);
             string sha256 = Convert.ToHexString(SHA256.HashData(source));
+            Assert.AreEqual(expectedHash, sha256, $"Fixture hash differs for opcode ${opcode:X2}.");
             source.Position = 0;
             using JsonDocument vectors = JsonDocument.Parse(source);
             int fileScenarios = vectors.RootElement.GetArrayLength();
@@ -58,6 +61,23 @@ public sealed class SingleStepCpuVectors
         }
         TestContext.WriteLine($"{scenarios - failures}/{scenarios} scenarios passed across {vectorFiles.Length} opcode files.");
         Assert.AreEqual(0, failures, string.Join(Environment.NewLine, examples));
+    }
+
+    private static Dictionary<byte, string> ReadPinnedVectorHashes()
+    {
+        using Stream manifest = typeof(SingleStepCpuVectors).Assembly.GetManifestResourceStream("CpuVectorManifest.csv")
+            ?? throw new InvalidOperationException("The pinned CPU vector manifest is missing.");
+        using var reader = new StreamReader(manifest);
+        Assert.AreEqual("opcode,sha256", reader.ReadLine());
+        var hashes = new Dictionary<byte, string>();
+        while (reader.ReadLine() is string row)
+        {
+            string[] fields = row.Split(',');
+            byte opcode = byte.Parse(fields[0], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            hashes.Add(opcode, fields[1]);
+        }
+        Assert.HasCount(256, hashes, "The pinned manifest must cover all opcode values.");
+        return hashes;
     }
 
     private static string? CompareScenario(JsonElement scenario, byte expectedOpcode)

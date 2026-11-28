@@ -7,6 +7,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../docs/Validation/CpuVectorManifest.csv" LogicalName="CpuVectorManifest.csv" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/SDNES.Cli/SDNES.Cli.csproj" />
     <ProjectReference Include="../../src/SDNES.Core/SDNES.Core.csproj" />
     <ProjectReference Include="../../src/SDNES.Presentation/SDNES.Presentation.csproj" />

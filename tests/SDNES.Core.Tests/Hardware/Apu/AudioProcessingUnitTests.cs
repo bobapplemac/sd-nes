@@ -95,6 +95,57 @@ public sealed class AudioProcessingUnitTests
     }
 
     [TestMethod]
+    [DataRow(29827, false)]
+    [DataRow(29828, true)]
+    [DataRow(29829, true)]
+    [DataRow(29830, false)]
+    public void InhibitedFrameIrqStatusIsReadableOnlyInsideItsAssertionWindow(int sampledAge, bool statusSet)
+    {
+        AudioProcessingUnit apu = new();
+        apu.LatchRegisterWrite(0x4017, 0x40, writeOnGet: true);
+        apu.AssertReset();
+        apu.ReleaseReset(firstCycleGet: true);
+
+        for (int age = 1; age <= sampledAge; age++)
+        {
+            apu.ClockCpuBoundary(enteringGet: age % 2 == 0);
+            Assert.IsFalse(apu.Status.FrameInterruptRequested, $"Frame IRQ request at age {age}");
+        }
+
+        Assert.AreEqual(statusSet ? 0x40 : 0, apu.SampleStatusAndAcknowledgeFrameInterrupt(0) & 0x40);
+    }
+
+    [TestMethod]
+    [DataRow(14910, true)]
+    [DataRow(14911, false)]
+    public void FiveStepRestartSharesThePreviousHalfFrameClockWindow(int writeAge, bool writeOnGet)
+    {
+        AudioProcessingUnit apu = new();
+        apu.ReleaseReset(firstCycleGet: true);
+        apu.LatchRegisterWrite(0x4015, 0x05, writeOnGet: true);
+        apu.LatchRegisterWrite(0x4003, 0x00, writeOnGet: true);
+        apu.LatchRegisterWrite(0x4008, 0x05, writeOnGet: true);
+        apu.LatchRegisterWrite(0x400B, 0x00, writeOnGet: true);
+
+        for (int age = 1; age <= 14913; age++)
+        {
+            apu.ClockCpuBoundary(enteringGet: age % 2 == 0);
+            if (age == writeAge)
+                apu.LatchRegisterWrite(0x4017, 0x80, writeOnGet);
+        }
+
+        Assert.IsFalse(apu.FiveStepMode);
+        Assert.AreEqual((byte)9, apu.Pulse1.Length.Value);
+        Assert.AreEqual((byte)4, apu.Triangle.LinearCounter);
+
+        apu.ClockCpuBoundary(enteringGet: true);
+        Assert.IsTrue(apu.FiveStepMode);
+        Assert.AreEqual(0, apu.FrameSequenceAge);
+        Assert.AreEqual((byte)9, apu.Pulse1.Length.Value);
+        Assert.AreEqual((byte)4, apu.Triangle.LinearCounter);
+    }
+
+    [TestMethod]
     public void PulseTimerReloadAdvancesTheDutySequenceWithoutResettingItsDividerOnWrite()
     {
         PulseChannel pulse = new(pulseOne: true);

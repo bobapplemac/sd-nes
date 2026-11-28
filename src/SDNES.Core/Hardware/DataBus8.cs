@@ -1,0 +1,67 @@
+namespace SDNES.Hardware;
+
+internal sealed class DataBus8
+{
+    private readonly List<DataBusDriver> drivers = [];
+    private readonly bool retainsUndrivenBits;
+    private byte retainedValue;
+
+    public DataBus8()
+    {
+    }
+
+    public DataBus8(byte initialRetainedValue)
+    {
+        retainsUndrivenBits = true;
+        retainedValue = initialRetainedValue;
+        Value = initialRetainedValue;
+        KnownMask = byte.MaxValue;
+    }
+
+    public byte Value { get; private set; }
+    public byte DrivenMask { get; private set; }
+    public byte KnownMask { get; private set; }
+    public byte ConflictMask { get; private set; }
+
+    public DataBusDriver ConnectDriver()
+    {
+        var driver = new DataBusDriver();
+        drivers.Add(driver);
+        return driver;
+    }
+
+    public void Resolve(byte lowDominantConflictMask = 0)
+    {
+        int drivenHigh = 0;
+        int drivenLow = 0;
+        int undefinedDrive = 0;
+
+        foreach (DataBusDriver driver in drivers)
+        {
+            drivenHigh |= driver.KnownMask & driver.DrivenValue;
+            drivenLow |= driver.KnownMask & ~driver.DrivenValue;
+            undefinedDrive |= driver.DriveMask & ~driver.KnownMask;
+        }
+
+        DrivenMask = (byte)(drivenHigh | drivenLow | undefinedDrive);
+        ConflictMask = (byte)(drivenHigh & drivenLow);
+
+        // Only the circuit that selects the actual drivers can qualify low dominance.
+        int unresolvedConflict = ConflictMask & ~lowDominantConflictMask;
+        int knownDriven = DrivenMask & ~(unresolvedConflict | undefinedDrive);
+        int knownUndriven = retainsUndrivenBits ? ~DrivenMask & byte.MaxValue : 0;
+
+        KnownMask = (byte)(knownDriven | knownUndriven);
+        Value = (byte)((drivenHigh & ~drivenLow & knownDriven) | (retainedValue & knownUndriven));
+    }
+
+    public void RetainCompletedTransfer()
+    {
+        if (!retainsUndrivenBits)
+            throw new InvalidOperationException("This bus has no retained data.");
+
+        // A cycle may refresh individual bits even when another bit is indeterminate.
+        int refreshMask = DrivenMask & KnownMask;
+        retainedValue = (byte)((retainedValue & ~refreshMask) | (Value & refreshMask));
+    }
+}

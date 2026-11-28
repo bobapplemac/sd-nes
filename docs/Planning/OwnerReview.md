@@ -20,7 +20,7 @@ The [G0 assessment](#g0-readiness-assessment) records provisional authorization 
 |---|---|---|---|
 | 1 | Confirm provisional G0 assessment and digital conventions | Review the assessment below, particularly PPU edge placement and races, reset phase and the early RP2A03G DMC behavior. | Provisional decision recorded under the delegation. |
 | 2 | CPU, PPU and APU source organization | Trace CPU address preparation through bus completion, PPUCTRL through /NMI publication, and pulse timer reload through the output gate in the [illustrative source review](SourceDesignReview.md). | Owner found the direction satisfactory. The local boundary references were checked at P20. |
-| After implementation | Major modeled hardware component source | Record implementation files and representative hardware traces, autonomous decisions and assumptions, validation results, limitations and any material questions. | No completed components yet. |
+| 3 | I02 data bus and shared wires | [DataBus8](../../src/SDNES.Core/Hardware/DataBus8.cs), [driver slots](../../src/SDNES.Core/Hardware/DataBusDriver.cs) and [bus tests](../../tests/SDNES.Core.Tests/Hardware/DataBus8Tests.cs). Trace the $E5 → $55 per-bit retention case and compare qualified low dominance with an unqualified conflict. Driver contributions stay pending until resolution. The caller qualifies the rule from the active circuit. Board-level qualification follows in I04/I09/I14. | Provisionally validated. The standard suite passed 7 tests. |
 
 ## G0 readiness assessment
 

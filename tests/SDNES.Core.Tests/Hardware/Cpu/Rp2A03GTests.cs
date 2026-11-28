@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SDNES.Cartridges;
 using SDNES.Hardware;
 
 namespace SDNES.Tests.Hardware.Cpu;
@@ -96,8 +97,7 @@ public sealed class Rp2A03GTests
 
     private sealed class CpuBoardFixture
     {
-        private readonly MaskRom programRom;
-        public Motherboard Board { get; } = new();
+        public Motherboard Board { get; }
 
         public CpuBoardFixture(params byte[] instructions)
         {
@@ -105,16 +105,11 @@ public sealed class Rp2A03GTests
             instructions.CopyTo(program, 0);
             program[0x7FFC] = 0x00;
             program[0x7FFD] = 0x80;
-            programRom = new MaskRom(program, Board.CpuAddress, Board.CpuData,
-                Board.CartridgeRomSelectN, outputEnableN: new Signal());
+            var cartridge = NromCartridge.Create(
+                NromVariant.Nrom256, NametableMirroring.Horizontal, program, new byte[8192]);
+            Board = new Motherboard(cartridge);
         }
 
-        public void StepClockEdge()
-        {
-            Board.StepClockEdge();
-            // I09 places this physical ROM evaluation directly in the board's settle sequence.
-            programRom.EvaluatePins();
-            Board.CpuData.Resolve();
-        }
+        public void StepClockEdge() => Board.StepClockEdge();
     }
 }

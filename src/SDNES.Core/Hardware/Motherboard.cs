@@ -1,4 +1,5 @@
 using SDNES.Hardware.Cpu;
+using SDNES.Cartridges;
 
 namespace SDNES.Hardware;
 
@@ -8,6 +9,8 @@ internal sealed class Motherboard
     private readonly AddressBus16 ciramAddress = new();
     private readonly CpuAddressDecoder cpuAddressDecoder;
     private readonly Sn74Ls373AddressLatch ppuAddressLatch;
+    private readonly ControllerReadBuffer controller1ReadBuffer;
+    private readonly ControllerReadBuffer controller2ReadBuffer;
 
     public MasterOscillator Oscillator { get; } = new();
     public ConsoleReset Reset { get; } = new();
@@ -23,6 +26,11 @@ internal sealed class Motherboard
     public Signal CartridgeRomSelectN { get; } = new() { Value = true };
     public Signal NmiN { get; } = new() { Value = true };
     public Signal CartridgeIrqN { get; } = new() { Value = true };
+    public Signal ControllerRead1N { get; } = new() { Value = true };
+    public Signal ControllerRead2N { get; } = new() { Value = true };
+    public Signal Out0 { get; } = new();
+    public Signal Out1 { get; } = new();
+    public Signal Out2 { get; } = new();
 
     public AddressBus16 PpuUpperAddress { get; } = new();
     public DataBus8 PpuAddressData { get; } = new();
@@ -36,12 +44,15 @@ internal sealed class Motherboard
     public Mb8416A Wram { get; }
     public Mb8416A Ciram { get; }
     public Rp2A03G Cpu { get; }
+    public NromBoard? Cartridge { get; }
+    public StandardController? Controller1 { get; }
+    public StandardController? Controller2 { get; }
 
-    public Motherboard()
+    public Motherboard(NromCartridge? cartridge = null, bool controller1Connected = true, bool controller2Connected = true)
     {
         var ground = new Signal();
         Cpu = new Rp2A03G(Oscillator.Clock, Reset.ResetN, NmiN, CartridgeIrqN, CpuAddress,
-            CpuData, CpuRead, M2, M2Driven, CpuBusValid);
+            CpuData, CpuRead, M2, M2Driven, CpuBusValid, ControllerRead1N, ControllerRead2N, Out0, Out1, Out2);
         cpuAddressDecoder = new CpuAddressDecoder(
             CpuAddress, M2, M2Driven, CpuBusValid,
             WramChipEnableN, PpuCpuChipSelectN, CartridgeRomSelectN);
@@ -49,6 +60,21 @@ internal sealed class Motherboard
 
         ppuAddressLatch = new Sn74Ls373AddressLatch(PpuAddressData, PpuAle, latchedPpuLowAddress);
         Ciram = new Mb8416A(ciramAddress, PpuAddressData, CiramChipEnableN, PpuReadN, PpuWriteN);
+        if (cartridge is not null)
+        {
+            Cartridge = new NromBoard(cartridge, CpuAddress, CpuData, CartridgeRomSelectN,
+                PpuUpperAddress, PpuMemoryAddress, PpuAddressData, PpuReadN, CiramChipEnableN, CiramA10);
+        }
+
+        // The unconnected inputs are pulled to raw high on the motherboard.
+        var controllerSerial1N = new Signal { Value = true };
+        var controllerSerial2N = new Signal { Value = true };
+        if (controller1Connected)
+            Controller1 = new StandardController(Out0, ControllerRead1N, controllerSerial1N);
+        if (controller2Connected)
+            Controller2 = new StandardController(Out0, ControllerRead2N, controllerSerial2N);
+        controller1ReadBuffer = new ControllerReadBuffer(ControllerRead1N, controllerSerial1N, CpuData);
+        controller2ReadBuffer = new ControllerReadBuffer(ControllerRead2N, controllerSerial2N, CpuData);
     }
 
     public void StepClockEdge()
@@ -76,16 +102,25 @@ internal sealed class Motherboard
     {
         cpuAddressDecoder.DecodeCpuAddress();
         Wram.EvaluatePins();
-        CpuData.Resolve();
+        Cartridge?.PrgRom.EvaluatePins();
+        Controller1?.SampleLoadAndClock();
+        Controller2?.SampleLoadAndClock();
+        controller1ReadBuffer.DriveCpuDataPins();
+        controller2ReadBuffer.DriveCpuDataPins();
+
+        bool nromWriteContention = Cartridge is not null && !CartridgeRomSelectN.Value && !CpuRead.Value;
+        CpuData.Resolve(nromWriteContention ? byte.MaxValue : (byte)0);
     }
 
     public void SettlePpuMemoryPins()
     {
+        Cartridge?.DriveNametableAndChrSelectPins();
         if (PpuAle.Value)
         {
             // A new address phase releases the previous memory drive. A closing write
             // still needs the old settled AD value before the address replaces it.
             Ciram.EvaluatePins();
+            Cartridge?.ChrRom.EvaluatePins();
             PpuAddressData.Resolve();
             ppuAddressLatch.LatchLowAddress();
             DrivePpuAndCiramAddressBuses();
@@ -94,6 +129,7 @@ internal sealed class Motherboard
 
         DrivePpuAndCiramAddressBuses();
         Ciram.EvaluatePins();
+        Cartridge?.ChrRom.EvaluatePins();
         PpuAddressData.Resolve();
     }
 

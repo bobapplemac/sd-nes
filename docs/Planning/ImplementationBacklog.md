@@ -2,7 +2,7 @@
 
 This plan is executed only after recorded G0 authorization. Package completion requires the named automated cases, a source walkthrough under VAL-012, and a record of assumptions and limitations. Applicable major hardware source is provisionally validated pending final owner review. A succeeding package may use a provisionally validated interface whose contract and tests suffice.
 
-I01 is complete. I02–I08 are provisionally validated. The standard suite passed 55 tests on SDK 10.0.401, including RP2A03G M2 timing, reset reads through board pins and ordinary $4015 isolation. Continue with I09.
+I01 is complete. I02–I09 are provisionally validated. The standard suite passed 72 tests on SDK 10.0.401, including all NROM size/wiring combinations, image validation and controller clock behavior. Continue with I10.
 
 ## Foundation and hardware
 

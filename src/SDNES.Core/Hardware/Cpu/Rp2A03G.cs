@@ -12,17 +12,26 @@ internal sealed class Rp2A03G(
     Signal read,
     Signal m2,
     Signal m2Driven,
-    Signal busValid)
+    Signal busValid,
+    Signal controllerRead1N,
+    Signal controllerRead2N,
+    Signal out0,
+    Signal out1,
+    Signal out2)
 {
     private const int MasterTransitionsPerCpuCycle = 24;
     private const int M2RisePhase = 9;
     private const int WriteDriveStartPhase = 12;
     private const ushort ApuStatusAddress = 0x4015;
+    private const ushort Controller1Address = 0x4016;
+    private const ushort Controller2Address = 0x4017;
 
     private readonly DataBusDriver dataDriver = dataBus.ConnectDriver();
     private bool previousMasterClockLevel = masterClock.Value;
     private bool previousResetN = resetN.Value;
     private byte internalRetainedData;
+    private byte controllerOutputLatch;
+    private byte? pendingControllerOutput;
 
     public CpuCore Core { get; } = new();
     public ApuStatusPort ApuStatus { get; } = new();
@@ -47,7 +56,15 @@ internal sealed class Rp2A03G(
         CompleteCpuCycle();
         DmaGetCycle = !DmaGetCycle;
         if (DmaGetCycle)
+        {
             ApuStatus.ClockGetBoundary();
+        }
+        else if (pendingControllerOutput is byte nextControllerOutput)
+        {
+            // OUT0–2 publish only when the APU phase enters PUT.
+            controllerOutputLatch = nextControllerOutput;
+            pendingControllerOutput = null;
+        }
     }
 
     public bool SampleResetLine()
@@ -64,6 +81,7 @@ internal sealed class Rp2A03G(
         else
         {
             ApuStatus.ClearFrameInterrupt();
+            pendingControllerOutput = null;
         }
 
         return true;
@@ -77,6 +95,14 @@ internal sealed class Rp2A03G(
         busValid.Value = resetN.Value;
         address.Value = Core.BusAddress;
         read.Value = Core.BusRead;
+
+        // The RP2A03G's controller selects follow the entire read cycle.
+        bool reading = busValid.Value && read.Value;
+        controllerRead1N.Value = !(reading && address.Value == Controller1Address);
+        controllerRead2N.Value = !(reading && address.Value == Controller2Address);
+        out0.Value = (controllerOutputLatch & 1) != 0;
+        out1.Value = (controllerOutputLatch & 2) != 0;
+        out2.Value = (controllerOutputLatch & 4) != 0;
 
         if (busValid.Value && !read.Value && CpuCyclePhase >= WriteDriveStartPhase)
             dataDriver.Drive(Core.BusWriteData);
@@ -92,6 +118,8 @@ internal sealed class Rp2A03G(
         if (!Core.BusRead)
         {
             internalRetainedData = Core.BusWriteData;
+            if (Core.BusAddress == Controller1Address)
+                pendingControllerOutput = (byte)(internalRetainedData & 7);
             ExternalTransferCompleted = true;
             Core.CompleteBusCycle(0);
             return;

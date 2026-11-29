@@ -9,12 +9,8 @@ namespace SDNES;
 
 public sealed partial class NesMachine
 {
-    private readonly SignalReading[] faultSignalCheckpoint = new SignalReading[SignalCatalog.Descriptions.Count];
     private readonly SignalReading[] acquiredSignals = new SignalReading[SignalCatalog.Descriptions.Count];
     private readonly ulong?[] signalAcquiredAtEdge = new ulong?[SignalCatalog.Descriptions.Count];
-    private ulong? checkpointEdge;
-    private ulong? checkpointApuCpuCycle;
-    private bool spriteCheckpointNeedsRefresh;
     private readonly List<TraceCapture> traces = [];
     private readonly List<ObservationReader<VideoEvent>> videoReaders = [];
     private readonly List<ObservationReader<AudioEvent>> audioReaders = [];
@@ -32,20 +28,55 @@ public sealed partial class NesMachine
         return AdmitControl(() =>
         {
             Dictionary<string, SignalReading> signals = new(StringComparer.Ordinal);
-            if (referenceConfiguration is not null)
+            List<string>? unavailable = null;
+            if (powerState == MachinePowerState.Faulted)
+            {
+                foreach (int index in selected)
+                {
+                    string id = SignalCatalog.Descriptions[index].Id;
+                    if (signalAcquiredAtEdge[index] == settledClock.Edge)
+                        signals.Add(id, acquiredSignals[index]);
+                    else
+                        (unavailable ??= []).Add(id);
+                }
+            }
+            else if (referenceConfiguration is not null)
             {
                 SettledSignalReadings readings = CurrentSignalReadings(motherboard!);
                 foreach (int index in selected)
                     signals.Add(SignalCatalog.Descriptions[index].Id, readings.Read(index));
             }
             return new MachineSnapshot(MaterializeMachineState(), referenceConfiguration,
+                new ReadOnlyDictionary<string, SignalReading>(signals))
+            {
+                UnavailableSignalIds = unavailable is null ? [] : unavailable.AsReadOnly()
+            };
+        });
+    }
+
+    public FaultedHardwareSnapshot InspectFaultedHardware(params string[] signalIds)
+    {
+        int[] selected = SelectSignals(signalIds, allIfEmpty: true);
+        return AdmitControl(() =>
+        {
+            Motherboard board = RequireFaultedBoard();
+            var signals = new Dictionary<string, SignalReading>(StringComparer.Ordinal);
+            foreach (int index in selected)
+                signals.Add(SignalCatalog.Descriptions[index].Id, SignalCatalog.ReadSettledSignal(board, index));
+            return new FaultedHardwareSnapshot(MaterializeMachineState(), referenceConfiguration!,
                 new ReadOnlyDictionary<string, SignalReading>(signals));
         });
     }
 
     public PhysicalMemoryRead InspectPhysicalMemory(MemoryRegion region, int offset, int length) => AdmitControl(() =>
+        ReadPhysicalMemory(RequireOperationalBoard(), region, offset, length, memoryFault: null));
+
+    public PhysicalMemoryRead InspectFaultedPhysicalMemory(MemoryRegion region, int offset, int length) => AdmitControl(() =>
+        ReadPhysicalMemory(RequireFaultedBoard(), region, offset, length, fault));
+
+    private PhysicalMemoryRead ReadPhysicalMemory(Motherboard board, MemoryRegion region, int offset, int length,
+        MachineFault? memoryFault)
     {
-        Motherboard board = RequireOperationalBoard();
         (int Capacity, Func<int, byte> ReadByte) storage = region switch
         {
             MemoryRegion.Wram => (Mb8416A.Capacity, board.Wram.ReadPhysicalByte),
@@ -66,11 +97,13 @@ public sealed partial class NesMachine
         var bytes = new byte[length];
         for (int index = 0; index < bytes.Length; index++)
             bytes[index] = storage.ReadByte(offset + index);
-        return new PhysicalMemoryRead(sessionId, settledClock.Edge, region, offset, Array.AsReadOnly(bytes))
+        return new PhysicalMemoryRead(sessionId, memoryFault?.AttemptedEdge ?? settledClock.Edge, region, offset,
+            Array.AsReadOnly(bytes))
         {
-            RegionCapacity = storage.Capacity
+            RegionCapacity = storage.Capacity,
+            Fault = memoryFault
         };
-    });
+    }
 
     public TraceCapture CreateTraceCapture(string[] signalIds, int capacity, TraceTrigger? trigger = null) =>
         AttachTrace(signalIds, capacity, trigger, previous: null);
@@ -139,11 +172,7 @@ public sealed partial class NesMachine
         elapsedPpuDots = 0;
         generatedVideoFrames = 0;
         settledAudioLevels = motherboard!.Cpu.Apu.ChannelLevels;
-        checkpointEdge = null;
-        checkpointApuCpuCycle = null;
-        spriteCheckpointNeedsRefresh = true;
         Array.Clear(signalAcquiredAtEdge);
-        CheckpointSignalsBeforeFaultRisk(motherboard);
     }
 
     private void CloseObservationSession()
@@ -157,7 +186,12 @@ public sealed partial class NesMachine
         foreach (TraceCapture trace in traces)
             trace.CloseAtEdge(settledClock.Edge);
         foreach (ObservationReader<VideoEvent> reader in videoReaders)
-            reader.Dispose();
+        {
+            if (powerState == MachinePowerState.Faulted)
+                reader.CloseAtEdge(settledClock.Edge);
+            else
+                reader.Dispose();
+        }
         foreach (ObservationReader<AudioEvent> reader in audioReaders)
             reader.CloseAtEdge(settledClock.Edge);
         traces.Clear();
@@ -167,7 +201,6 @@ public sealed partial class NesMachine
 
     private void PublishSettledEdge(Motherboard board)
     {
-        CheckpointSignalsBeforeFaultRisk(board);
         if (traces.Count != 0)
         {
             SettledSignalReadings readings = CurrentSignalReadings(board);
@@ -206,41 +239,7 @@ public sealed partial class NesMachine
     }
 
     private SettledSignalReadings CurrentSignalReadings(Motherboard board) =>
-        new(board, settledClock.Edge, CurrentSignalCheckpoint(), acquiredSignals, signalAcquiredAtEdge);
-
-    private ReadOnlySpan<SignalReading> CurrentSignalCheckpoint()
-    {
-        if (checkpointEdge == settledClock.Edge)
-            return faultSignalCheckpoint;
-        if (powerState == MachinePowerState.Faulted)
-            throw new InvalidOperationException("The failed transition had no preceding signal checkpoint.");
-        return default;
-    }
-
-    private void CheckpointSignalsBeforeFaultRisk(Motherboard board)
-    {
-        // Sprite fetches and shifts run on dots. CPU boundaries can assert PPU reset and clear activation.
-        if (board.Ppu.DotBoundary || board.Cpu.CpuCycleBoundary)
-            spriteCheckpointNeedsRefresh = true;
-
-        // CPU-cycle closure covers CPU reads, CPU-port/WRAM writes, and reset pin changes.
-        bool nextCpuBoundary = board.Cpu.CpuCyclePhase == Rp2A03G.MasterTransitionsPerCpuCycle - 1;
-        // Reset releases on the CPU divider, which is also aligned to the eight-edge PPU divider.
-        // A dot can sample PPUDATA or change the PPU address and SRAM control strobes.
-        bool nextPpuDot = board.Reset.ResetN.Value && (settledClock.Edge + 1) % 8 == (ulong)ppuStartupOffset;
-        // U2 keeps sampling while ALE is held without a concurrent read, even between dots.
-        bool addressLatchStillSampling = board.PpuAle.Value && board.PpuReadN.Value;
-        if (!nextCpuBoundary && !nextPpuDot && !addressLatchStillSampling)
-            return;
-
-        // RP2A03G register access, channel clocks, DMC completion and reset change APU state only at CPU closure.
-        ulong cpuCycle = settledClock.Edge / Rp2A03G.MasterTransitionsPerCpuCycle;
-        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint,
-            sampleApuSignals: checkpointApuCpuCycle != cpuCycle, sampleSpriteSignals: spriteCheckpointNeedsRefresh);
-        checkpointApuCpuCycle = cpuCycle;
-        spriteCheckpointNeedsRefresh = false;
-        checkpointEdge = settledClock.Edge;
-    }
+        new(board, settledClock.Edge, acquiredSignals, signalAcquiredAtEdge);
 
     private AudioEvent ReadAudioEvent() => new(sessionId, settledClock.Edge,
         settledAudioLevels.Pulse1, settledAudioLevels.Pulse2, settledAudioLevels.Triangle,
@@ -256,6 +255,13 @@ public sealed partial class NesMachine
     {
         if (powerState is not (MachinePowerState.Paused or MachinePowerState.Running))
             throw new InvalidOperationException("This observation requires a powered, operational machine.");
+        return motherboard!;
+    }
+
+    private Motherboard RequireFaultedBoard()
+    {
+        if (powerState != MachinePowerState.Faulted)
+            throw new InvalidOperationException("Faulted live inspection requires a stopped faulted machine.");
         return motherboard!;
     }
 

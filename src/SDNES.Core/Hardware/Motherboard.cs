@@ -6,6 +6,8 @@ namespace SDNES.Hardware;
 
 internal sealed class Motherboard
 {
+    internal const string CpuDataSignalId = "Board.CpuData";
+    internal const string PpuAddressDataSignalId = "Rp2C02G.AddressData";
     private readonly CpuAddressDecoder cpuAddressDecoder;
     private readonly Sn74Ls373AddressLatch ppuAddressLatch;
     private readonly ControllerReadBuffer controller1ReadBuffer;
@@ -15,7 +17,7 @@ internal sealed class Motherboard
     public ConsoleReset Reset { get; } = new();
 
     public AddressBus16 CpuAddress { get; } = new();
-    public DataBus8 CpuData { get; } = new(initialRetainedValue: 0);
+    public DataBus8 CpuData { get; } = new(initialRetainedValue: 0) { SignalId = CpuDataSignalId };
     public Signal CpuRead { get; } = new() { Value = true };
     public Signal M2 { get; } = new();
     public Signal M2Driven { get; } = new();
@@ -35,7 +37,7 @@ internal sealed class Motherboard
     public Signal Out2 { get; } = new();
 
     public AddressBus16 PpuUpperAddress { get; } = new();
-    public DataBus8 PpuAddressData { get; } = new();
+    public DataBus8 PpuAddressData { get; } = new() { SignalId = PpuAddressDataSignalId };
     public Signal PpuAle { get; } = new();
     public Signal PpuReadN { get; } = new() { Value = true };
     public Signal PpuWriteN { get; } = new() { Value = true };

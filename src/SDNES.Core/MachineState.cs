@@ -8,7 +8,16 @@ public enum MachinePowerState
     Faulted
 }
 
-public sealed record MachineFault(Guid SessionId, ulong AttemptedEdge, string Access, int? Address, byte KnownMask);
+public readonly record struct HardwareFaultSample(string? SignalId, byte Value, byte DrivenMask, byte KnownMask, byte ConflictMask)
+{
+    public byte UndefinedMask => (byte)~KnownMask;
+}
+
+public sealed record MachineFault(Guid SessionId, ulong AttemptedEdge, ulong LastCompletedEdge, string Access,
+    int? Address, HardwareFaultSample Sample)
+{
+    public byte KnownMask => Sample.KnownMask;
+}
 
 public sealed record MachineState(
     Guid SessionId,

@@ -229,7 +229,8 @@ public sealed partial class NesMachine : IDisposable
         {
             StopMeasuringRun();
             powerState = MachinePowerState.Faulted;
-            fault = new MachineFault(sessionId, attemptedEdge, exception.Access, exception.SampleAddress, exception.KnownMask);
+            fault = new MachineFault(sessionId, attemptedEdge, settledClock.Edge, exception.Access,
+                exception.SampleAddress, exception.Sample);
             CloseObservationReaders();
             return false;
         }

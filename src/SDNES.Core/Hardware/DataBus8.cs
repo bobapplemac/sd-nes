@@ -22,6 +22,9 @@ internal sealed class DataBus8
     public byte DrivenMask { get; private set; }
     public byte KnownMask { get; private set; }
     public byte ConflictMask { get; private set; }
+    public string? SignalId { get; init; }
+
+    public HardwareFaultSample ReadFaultSample() => new(SignalId, Value, DrivenMask, KnownMask, ConflictMask);
 
     public DataBusDriver ConnectDriver()
     {

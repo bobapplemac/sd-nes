@@ -26,7 +26,7 @@ internal sealed class Mb8416A(
             writeWindowOpen = false;
             // The new control pins close the window. Data still belongs to the old window.
             if (dataBus.KnownMask != byte.MaxValue)
-                throw new UndefinedSramWriteException(writeAddress, dataBus.KnownMask);
+                throw new UndefinedSramWriteException(writeAddress, dataBus.ReadFaultSample());
 
             storage[writeAddress] = dataBus.Value;
         }

@@ -72,10 +72,19 @@ internal static class ScriptRunner
                     case "snapshot":
                         WriteSnapshot(output, machine.GetSnapshot(words[1..]));
                         break;
+                    case "fault-live":
+                        FaultedHardwareSnapshot live = machine.InspectFaultedHardware(words[1..]);
+                        output.WriteLine($"fault-live attempted_edge={live.Fault.AttemptedEdge} status=potentially-partially-settled");
+                        WriteSignals(output, live.Signals);
+                        break;
                     case "inspect":
+                    case "fault-memory":
                         RequireArgumentCount(words, 3);
-                        WriteMemory(output, machine.InspectPhysicalMemory(
-                            ParseEnum<MemoryRegion>(words[1]), ParseInt(words[2]), ParseInt(words[3])));
+                        MemoryRegion region = ParseEnum<MemoryRegion>(words[1]);
+                        int offset = ParseInt(words[2]);
+                        int length = ParseInt(words[3]);
+                        WriteMemory(output, command == "inspect" ? machine.InspectPhysicalMemory(region, offset, length)
+                            : machine.InspectFaultedPhysicalMemory(region, offset, length));
                         break;
                     case "capture":
                         if (words.Length < 3)
@@ -130,20 +139,34 @@ internal static class ScriptRunner
         output.WriteLine(FormattableString.Invariant(
             $"edge={state.Edge} state={state.PowerState} reset={state.ResetAsserted} cpu_phase={state.CpuCyclePhase} raster={state.Scanline}:{state.Dot}"));
         if (state.Fault is { } fault)
+        {
+            HardwareFaultSample sample = fault.Sample;
             output.WriteLine(FormattableString.Invariant(
-                $"fault edge={fault.AttemptedEdge} access={fault.Access} address=0x{fault.Address:X} known=0x{fault.KnownMask:X2}"));
+                $"fault edge={fault.AttemptedEdge} last_completed={fault.LastCompletedEdge} access={fault.Access} address=0x{fault.Address:X} signal={sample.SignalId} value=0x{sample.Value:X2} driven=0x{sample.DrivenMask:X2} known=0x{sample.KnownMask:X2} conflict=0x{sample.ConflictMask:X2} undefined=0x{sample.UndefinedMask:X2}"));
+        }
     }
 
     private static void WriteSnapshot(TextWriter output, MachineSnapshot snapshot)
     {
         WriteState(output, snapshot.State);
-        foreach ((string signalId, SignalReading reading) in snapshot.Signals)
+        WriteSignals(output, snapshot.Signals);
+        foreach (string signalId in snapshot.UnavailableSignalIds)
+            output.WriteLine($"{signalId} unavailable=not-acquired-at-last-completed-edge");
+    }
+
+    private static void WriteSignals(TextWriter output, IReadOnlyDictionary<string, SignalReading> signals)
+    {
+        foreach ((string signalId, SignalReading reading) in signals)
             output.WriteLine($"{signalId} value=0x{reading.Value:X} driven=0x{reading.DrivenMask:X} known=0x{reading.KnownMask:X} conflict=0x{reading.ConflictMask:X}");
     }
 
-    private static void WriteMemory(TextWriter output, PhysicalMemoryRead memory) =>
+    private static void WriteMemory(TextWriter output, PhysicalMemoryRead memory)
+    {
+        if (memory.IsPartiallySettled)
+            output.WriteLine("fault-memory status=potentially-partially-settled");
         output.WriteLine(FormattableString.Invariant(
             $"edge={memory.Edge} region={memory.Region} offset=0x{memory.Offset:X} bytes={Convert.ToHexString(memory.Bytes.ToArray())}"));
+    }
 
     private static void WriteAdmission(TextWriter output, ScheduledInput input) =>
         output.WriteLine(FormattableString.Invariant(

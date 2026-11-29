@@ -13,7 +13,7 @@ Resolve each bus bit from the participants enabled at that point in simulated ti
 | Drivers disagree or a driver presents undefined data | Record the conflict or undefined drive. Apply a documented consumer- or board-specific rule where specified. Otherwise the sampled value is undefined. |
 | Active-low open-drain interrupt with pull-up | Any asserting sink drives low. Release by all sinks gives a pulled high level. |
 
-Drive and value are separate. The CPU's M2 pin remains observable as undriven while reset is asserted. Motherboard chip selects stay inactive under the P06 transaction-validity rule. If a transaction requires a defined address, control or data sample and there is no applicable resolution rule, produce a deterministic diagnostic at the sampling boundary. Mere observation of an undriven net is valid. [API-R005](MachineApi.md#lifecycle-and-deterministic-execution) defines fault state and publication.
+Drive and value are separate. The CPU's M2 pin remains observable as undriven while reset is asserted. Motherboard chip selects stay inactive under the P06 transaction-validity rule. If a transaction requires a defined address, control or data sample and there is no applicable resolution rule, produce a deterministic diagnostic at the sampling boundary. A data-sample fault copies the bus value and all masks at the failing sample, including when that sample uses the old bus before resolving new drivers. Mere observation of an undriven net is valid. [API-R005](MachineApi.md#lifecycle-and-deterministic-execution) defines fault state and publication.
 
 ## Shared data connection
 

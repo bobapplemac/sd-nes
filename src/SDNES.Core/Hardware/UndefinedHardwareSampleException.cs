@@ -1,11 +1,12 @@
 namespace SDNES.Hardware;
 
-internal class UndefinedHardwareSampleException(string access, int? address, byte knownMask)
+internal class UndefinedHardwareSampleException(string access, int? address, HardwareFaultSample sample)
     : InvalidOperationException(address is int location
-        ? $"{access} at ${location:X4} has undefined data (known mask ${knownMask:X2})."
-        : $"{access} has undefined data (known mask ${knownMask:X2}).")
+        ? $"{access} at ${location:X4} has undefined data (known mask ${sample.KnownMask:X2})."
+        : $"{access} has undefined data (known mask ${sample.KnownMask:X2}).")
 {
     public string Access { get; } = access;
     public int? SampleAddress { get; } = address;
-    public byte KnownMask { get; } = knownMask;
+    public HardwareFaultSample Sample { get; } = sample;
+    public byte KnownMask => Sample.KnownMask;
 }

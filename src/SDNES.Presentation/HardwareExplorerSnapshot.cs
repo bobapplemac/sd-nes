@@ -15,10 +15,15 @@ public sealed record HardwareExplorerSnapshot(
     ReferenceConfiguration? Configuration,
     IReadOnlyList<HardwareExplorerSection> Sections)
 {
-    public static HardwareExplorerSnapshot Capture(NesMachine machine)
+    public MachineFault? LiveFault { get; init; }
+
+    public static HardwareExplorerSnapshot Capture(NesMachine machine, bool inspectFaultedHardware = false)
     {
         ArgumentNullException.ThrowIfNull(machine);
-        MachineSnapshot snapshot = machine.GetSnapshot();
+        FaultedHardwareSnapshot? live = inspectFaultedHardware ? machine.InspectFaultedHardware() : null;
+        MachineSnapshot? settled = live is null ? machine.GetSnapshot() : null;
+        MachineState state = live?.LastCompletedState ?? settled!.State;
+        IReadOnlyDictionary<string, SignalReading> readings = live?.Signals ?? settled!.Signals;
         ILookup<BoardSection, SignalDescription> descriptions = machine.GetSignalDescriptions()
             .ToLookup(description => SectionForSignal(description.Id));
 
@@ -43,13 +48,14 @@ public sealed record HardwareExplorerSnapshot(
             Describe(BoardSection.Cartridge, "NROM cartridge", null, MemoryRegion.PrgRom, MemoryRegion.ChrRom)
         ];
 
-        return new HardwareExplorerSnapshot(snapshot.State, snapshot.Configuration, Array.AsReadOnly(sections));
+        return new HardwareExplorerSnapshot(state, live?.Configuration ?? settled?.Configuration,
+            Array.AsReadOnly(sections)) { LiveFault = live?.Fault };
 
         HardwareExplorerSection Describe(BoardSection section, string label, string? modelingNote = null,
             params MemoryRegion[] memoryRegions)
         {
             HardwareExplorerSignal[] signals = descriptions[section].Select(description => new HardwareExplorerSignal(
-                description, snapshot.Signals.TryGetValue(description.Id, out SignalReading reading) ? reading : null))
+                description, readings.TryGetValue(description.Id, out SignalReading reading) ? reading : null))
                 .ToArray();
             return new HardwareExplorerSection(label, modelingNote, Array.AsReadOnly(signals),
                 Array.AsReadOnly(memoryRegions));

@@ -29,7 +29,17 @@ public sealed record ReferenceConfiguration(
 public sealed record MachineSnapshot(
     MachineState State,
     ReferenceConfiguration? Configuration,
-    IReadOnlyDictionary<string, SignalReading> Signals);
+    IReadOnlyDictionary<string, SignalReading> Signals)
+{
+    public IReadOnlyList<string> UnavailableSignalIds { get; init; } = [];
+}
+
+// These pins and registers may reflect a partial transition. The fault identifies both boundaries.
+public sealed record FaultedHardwareSnapshot(MachineState LastCompletedState, ReferenceConfiguration Configuration,
+    IReadOnlyDictionary<string, SignalReading> Signals)
+{
+    public MachineFault Fault => LastCompletedState.Fault!;
+}
 
 public enum MemoryRegion
 {
@@ -46,4 +56,6 @@ public sealed record PhysicalMemoryRead(
     Guid SessionId, ulong Edge, MemoryRegion Region, int Offset, IReadOnlyList<byte> Bytes)
 {
     public int RegionCapacity { get; init; }
+    public MachineFault? Fault { get; init; }
+    public bool IsPartiallySettled => Fault is not null;
 }

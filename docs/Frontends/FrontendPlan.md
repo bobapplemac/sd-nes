@@ -133,11 +133,12 @@ For an alignment experiment, put `--ppu-startup-offset 0|2|4|6` before the scrip
 | `reset edge`, `buttons port mask edge` | Queue an input at an absolute edge or use `next`. Button bits 0–7 are A, B, Select, Start, Up, Down, Left, Right. |
 | `signals`, `snapshot [signal IDs]` | Discover signal IDs or print a settled snapshot and masks. |
 | `inspect region offset length` | Read physical chip storage. Regions include Wram, Ciram, PrgRom, ChrRom, PrimaryOam, SecondaryOam and Palette. |
+| `fault-live [signal IDs]`, `fault-memory region offset length` | Inspect the stopped faulted hardware. Output labels potentially partially settled data and reports the attempted transition. |
 | `capture capacity signal IDs` | Start a bounded trace. |
 | `capture-on capacity kind trigger-signal mask value signal IDs` | Trigger on Rising, Falling or MaskedEquals. Use a one-bit mask and value zero for an edge trigger. |
 | `export path` | Drain trace records into a new UTF-8 CSV file. Report cumulative dropped records. A preexisting file is preserved. |
 
-Use decimal integers or the `0x` hex prefix. Scripts run through synchronous stepping, so playback speed does not enter a fixture's result. Trace CSV carries session, reference configuration, edge and bus masks. Compare replay files after excluding the session column. A script command error reports its line and stops execution. A hardware fault leaves the prior settled snapshot available to later diagnostic commands and gives the script a nonzero exit status.
+Use decimal integers or the `0x` hex prefix. Scripts run through synchronous stepping, so playback speed does not enter a fixture's result. Trace CSV carries session, reference configuration, edge and bus masks. Compare replay files after excluding the session column. A script command error reports its line and stops execution. A hardware fault gives the script a nonzero exit status and reports both edge indices and the failed bus sample. `snapshot` prints already acquired readings at the last completed edge and explicitly labels missing lanes. Workbench live inspection is enabled only on explicit selection while faulted. The displayed live pins and memory carry a partially settled label. [D44 API contract](../Architecture/MachineApi.md#observation-and-event-delivery)
 
 ## Future physical instrumentation
 A physical retro front panel or repurposed vintage operator console could attach through a future transport adapter. This is an optional stretch goal after the reference system and virtual instruments exist. Do not design electronics, remote protocols or physical enclosures during initial planning merely to accommodate it.

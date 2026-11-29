@@ -18,6 +18,7 @@ internal sealed class WorkbenchWindow : Window
     private readonly TextBlock edgeStatus = new();
     private readonly TextBlock commandError = new();
     private readonly TextBlock speedStatus = new();
+    private readonly CheckBox faultedLive = new() { Content = "Inspect live hardware (potentially partially settled)", IsVisible = false };
     private readonly Button run;
     private readonly Button power;
     private readonly Button reset;
@@ -86,7 +87,7 @@ internal sealed class WorkbenchWindow : Window
         };
 
         var header = new StackPanel { Spacing = 5, Margin = new Thickness(0, 0, 0, 10) };
-        foreach (Control item in new Control[] { controls, edgeStatus, speedStatus, commandError })
+        foreach (Control item in new Control[] { controls, edgeStatus, faultedLive, speedStatus, commandError })
             header.Children.Add(item);
         var layout = new DockPanel { Margin = new Thickness(14) };
         DockPanel.SetDock(header, Dock.Top);
@@ -159,8 +160,12 @@ internal sealed class WorkbenchWindow : Window
         MachineControlSnapshot control = machine.GetControlSnapshot();
         MachineState state = control.State;
         edgeStatus.Text = state.Fault is MachineFault fault
-            ? $"Fault at edge {fault.AttemptedEdge:N0} · {fault.Access} · address {fault.Address:X4}"
+            ? $"Fault at edge {fault.AttemptedEdge:N0} · completed edge {fault.LastCompletedEdge:N0} · {fault.Access} · address {fault.Address:X4}\n"
+                + $"{fault.Sample.SignalId} · value {fault.Sample.Value:X2} · driven {fault.Sample.DrivenMask:X2} · known {fault.KnownMask:X2} · conflict {fault.Sample.ConflictMask:X2} · undefined {fault.Sample.UndefinedMask:X2}"
             : $"{state.PowerState} · Edge {state.Edge:N0} · CPU phase {state.CpuCyclePhase} · PPU {state.Scanline}:{state.Dot}";
+        faultedLive.IsVisible = state.PowerState == MachinePowerState.Faulted;
+        if (!faultedLive.IsVisible)
+            faultedLive.IsChecked = false;
         speedStatus.Text = control.TargetMasterEdgesPerSecond is double rate ? $"Target {rate:N0} edges/s" : "Target uncapped";
         bool paused = state.PowerState == MachinePowerState.Paused;
         bool running = state.PowerState == MachinePowerState.Running;
@@ -182,14 +187,17 @@ internal sealed class WorkbenchWindow : Window
 
     private void ReadFrontPanel()
     {
-        MachineSnapshot snapshot = machine.GetSnapshot(panelReadouts.Keys.ToArray());
+        string[] signalIds = panelReadouts.Keys.ToArray();
+        MachineSnapshot? snapshot = InspectLiveFault ? null : machine.GetSnapshot(signalIds);
+        IReadOnlyDictionary<string, SignalReading> readings = snapshot?.Signals ?? machine.InspectFaultedHardware(signalIds).Signals;
         foreach (SignalDescription signal in machine.GetSignalDescriptions())
         {
             if (!panelReadouts.TryGetValue(signal.Id, out var row))
                 continue;
             DigitalReadout readout = DigitalReadout.FromSignal(signal,
-                snapshot.Signals.TryGetValue(signal.Id, out SignalReading reading) ? reading : null);
-            row.Value.Text = readout.HexadecimalValue is string hex ? $"${hex}" : "—";
+                readings.TryGetValue(signal.Id, out SignalReading reading) ? reading : null);
+            row.Value.Text = snapshot?.UnavailableSignalIds.Contains(signal.Id) == true ? "N/A"
+                : readout.HexadecimalValue is string hex ? $"${hex}" : "—";
             row.Bits.Children.Clear();
             foreach (SignalIndicator bit in readout.Indicators)
             {
@@ -211,12 +219,14 @@ internal sealed class WorkbenchWindow : Window
 
     private void ReadExplorer()
     {
-        HardwareExplorerSnapshot snapshot = HardwareExplorerSnapshot.Capture(machine);
+        HardwareExplorerSnapshot snapshot = HardwareExplorerSnapshot.Capture(machine, InspectLiveFault);
         int index = explorerComponent.SelectedIndex;
         if (index >= 0)
         {
             HardwareExplorerSection section = snapshot.Sections[index];
-            var text = new StringBuilder($"Settled edge {snapshot.State.Edge:N0}\n");
+            var text = new StringBuilder(snapshot.LiveFault is MachineFault fault
+                ? $"Live hardware after attempted edge {fault.AttemptedEdge:N0} · potentially partially settled\n"
+                : $"Settled edge {snapshot.State.Edge:N0}\n");
             if (section.ModelingNote is not null)
                 text.AppendLine(section.ModelingNote);
             if (section.MemoryRegions.Count != 0)
@@ -224,7 +234,9 @@ internal sealed class WorkbenchWindow : Window
             foreach (HardwareExplorerSignal signal in section.Signals)
             {
                 DigitalReadout readout = DigitalReadout.FromSignal(signal.Description, signal.Reading);
-                text.Append($"{signal.Description.Id,-44} {readout.HexadecimalValue ?? "—",-8} {signal.Description.Kind}");
+                string value = readout.HexadecimalValue ?? (snapshot.State.PowerState == MachinePowerState.Faulted
+                    && snapshot.LiveFault is null ? "unavailable" : "—");
+                text.Append($"{signal.Description.Id,-44} {value,-11} {signal.Description.Kind}");
                 if (signal.Description.Direction is SignalDirection direction)
                     text.Append($" · {direction}");
                 if (signal.Description.ActiveLow)
@@ -244,7 +256,9 @@ internal sealed class WorkbenchWindow : Window
             MemoryRegion region = (MemoryRegion)memoryRegion.SelectedItem!;
             int offset = ParseMemoryOffset();
             PhysicalMemoryPage page = ReadMemoryRange(region, offset);
-            memoryStatus.Text = $"Edge {page.Edge:N0} · {page.RegionCapacity:N0} bytes";
+            memoryStatus.Text = page.IsPartiallySettled
+                ? $"Attempted edge {page.Edge:N0} · potentially partially settled · {page.RegionCapacity:N0} bytes"
+                : $"Edge {page.Edge:N0} · {page.RegionCapacity:N0} bytes";
             memoryBytes.Text = string.Join(Environment.NewLine, page.Rows.Select(row =>
                 $"${row.ChipOffset:X4}  {string.Join(" ", row.Bytes.Select(value => value.ToString("X2")))}"));
         }
@@ -257,10 +271,10 @@ internal sealed class WorkbenchWindow : Window
 
     private PhysicalMemoryPage ReadMemoryRange(MemoryRegion region, int offset)
     {
-        PhysicalMemoryRead bounds = machine.InspectPhysicalMemory(region, 0, 0);
+        PhysicalMemoryRead bounds = ReadMemoryBounds(region);
         if (offset >= bounds.RegionCapacity)
             throw new ArgumentException($"Offset must be below ${bounds.RegionCapacity:X}.");
-        return PhysicalMemoryPage.Capture(machine, region, offset, Math.Min(MemoryPageSize, bounds.RegionCapacity - offset));
+        return PhysicalMemoryPage.Capture(machine, region, offset, Math.Min(MemoryPageSize, bounds.RegionCapacity - offset), InspectLiveFault);
     }
 
     private int ParseMemoryOffset()
@@ -274,10 +288,15 @@ internal sealed class WorkbenchWindow : Window
     private void MoveMemoryPage(int distance)
     {
         int offset = ParseMemoryOffset();
-        PhysicalMemoryRead bounds = machine.InspectPhysicalMemory((MemoryRegion)memoryRegion.SelectedItem!, 0, 0);
+        PhysicalMemoryRead bounds = ReadMemoryBounds((MemoryRegion)memoryRegion.SelectedItem!);
         int lastPageStart = Math.Max(0, (bounds.RegionCapacity - 1) / MemoryPageSize * MemoryPageSize);
         memoryOffset.Text = Math.Clamp((long)offset + distance, 0, lastPageStart).ToString("X");
     }
+
+    private bool InspectLiveFault => faultedLive.IsVisible && faultedLive.IsChecked == true;
+
+    private PhysicalMemoryRead ReadMemoryBounds(MemoryRegion region) => InspectLiveFault
+        ? machine.InspectFaultedPhysicalMemory(region, 0, 0) : machine.InspectPhysicalMemory(region, 0, 0);
 
     private Button Command(string label, Action command)
     {

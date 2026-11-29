@@ -6,14 +6,12 @@ internal static class SignalCatalog
 {
     private readonly record struct SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
 
-    private static readonly SignalSource[] SpriteSources = SpriteOutputSignals().ToArray();
-
-    private static readonly SignalSource[] BoardCpuAndPpuSources =
+    private static readonly SignalSource[] Sources =
     [
         Wire("Board.MasterClock", board => board.Oscillator.Clock),
         Wire("Board.ResetN", board => board.Reset.ResetN, activeLow: true),
         Address("Board.CpuAddress", 16, board => board.CpuAddress),
-        Bus("Board.CpuData", board => board.CpuData),
+        Bus(Motherboard.CpuDataSignalId, board => board.CpuData),
         Wire("Board.CpuBusValid", board => board.CpuBusValid),
         Wire("Board.WramChipEnableN", board => board.WramChipEnableN, activeLow: true),
         Wire("Board.PpuCpuChipSelectN", board => board.PpuCpuChipSelectN, activeLow: true),
@@ -79,7 +77,7 @@ internal static class SignalCatalog
         new(new SignalDescription("Rp2A03G.SelectedInterruptVector", 16, SignalKind.RegisterOrCounter, false),
             board => board.Cpu.Core.SelectedInterruptVector is ushort vector
                 ? new SignalReading(vector, 0, 0xFFFF, 0) : default),
-        Bus("Rp2C02G.AddressData", board => board.PpuAddressData),
+        Bus(Motherboard.PpuAddressDataSignalId, board => board.PpuAddressData),
         Address("Rp2C02G.A8ToA13", 6, board => board.PpuUpperAddress, firstBit: 8, direction: SignalDirection.Output),
         Address("Rp2C02G.MemoryAddress", 14, board => board.PpuMemoryAddress),
         Wire("Rp2C02G.ALE", board => board.PpuAle, direction: SignalDirection.Output),
@@ -98,7 +96,7 @@ internal static class SignalCatalog
         Counter("Rp2C02G.SpriteFetchSlot", 3, board => (uint)board.Ppu.SpriteFetchSlot),
         Counter("Rp2C02G.SpriteFetchY", 8, board => board.Ppu.SpriteFetchY),
         Counter("Rp2C02G.SpriteFetchTile", 8, board => board.Ppu.SpriteFetchTile),
-        .. SpriteSources,
+        .. SpriteOutputSignals(),
         Counter("Rp2C02G.v", 15, board => board.Ppu.CurrentVramAddress),
         Counter("Rp2C02G.t", 15, board => board.Ppu.TemporaryVramAddress),
         Counter("Rp2C02G.FineX", 3, board => board.Ppu.FineX),
@@ -122,11 +120,7 @@ internal static class SignalCatalog
         Counter("Rp2C02G.DotPhase", 3, board => (uint)board.Ppu.DotPhase),
         Counter("Rp2C02G.OddFrame", 1, board => board.Ppu.OddFrame ? 1U : 0U),
         Counter("Rp2C02G.RenderingEnabled", 1, board => board.Ppu.RenderingEnabled ? 1U : 0U),
-        Counter("Rp2C02G.RegisterWarmupComplete", 1, board => board.Ppu.RegisterWarmupComplete ? 1U : 0U)
-    ];
-
-    private static readonly SignalSource[] ApuSources =
-    [
+        Counter("Rp2C02G.RegisterWarmupComplete", 1, board => board.Ppu.RegisterWarmupComplete ? 1U : 0U),
         Counter("Apu.FrameSequenceAge", 16, board => (uint)board.Cpu.Apu.FrameSequenceAge),
         Counter("Apu.FrameFiveStepMode", 1, board => board.Cpu.Apu.FiveStepMode ? 1U : 0U),
         Counter("Apu.FrameProgrammedFiveStepMode", 1, board => board.Cpu.Apu.ProgrammedFiveStepMode ? 1U : 0U),
@@ -222,9 +216,6 @@ internal static class SignalCatalog
         Counter("Apu.DmcLevel", 7, board => board.Cpu.Apu.Dmc.DigitalLevel)
     ];
 
-    private static readonly SignalSource[] Sources = [.. BoardCpuAndPpuSources, .. ApuSources];
-    private static readonly int FirstSpriteSource = Array.IndexOf(BoardCpuAndPpuSources, SpriteSources[0]);
-
     private static readonly Dictionary<string, int> Indices = Sources
         .Select((source, index) => (source.Description.Id, index))
         .ToDictionary(entry => entry.Id, entry => entry.index, StringComparer.Ordinal);
@@ -240,25 +231,11 @@ internal static class SignalCatalog
         return index;
     }
 
-    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target,
-        bool sampleApuSignals = true, bool sampleSpriteSignals = true)
+    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target)
     {
-        int signalCount = sampleApuSignals ? Sources.Length : BoardCpuAndPpuSources.Length;
-        if (sampleSpriteSignals)
-        {
-            SampleRange(board, target, 0, signalCount);
-            return;
-        }
-
-        SampleRange(board, target, 0, FirstSpriteSource);
-        SampleRange(board, target, FirstSpriteSource + SpriteSources.Length, signalCount);
-    }
-
-    private static void SampleRange(Motherboard board, Span<SignalReading> target, int firstSignalIndex, int endSignalIndexExclusive)
-    {
-        int count = endSignalIndexExclusive - firstSignalIndex;
-        ReadOnlySpan<SignalSource> sources = Sources.AsSpan(firstSignalIndex, count);
-        Span<SignalReading> readings = target.Slice(firstSignalIndex, count);
+        int count = Sources.Length;
+        ReadOnlySpan<SignalSource> sources = Sources;
+        Span<SignalReading> readings = target[..count];
         for (int index = 0; index < count; index++)
             readings[index] = sources[index].Read(board);
     }

@@ -52,7 +52,7 @@ internal sealed partial class Rp2C02G
         if (RenderingCpuRead && memoryWriteN.Value)
         {
             if (addressDataBus.KnownMask != byte.MaxValue)
-                throw new UndefinedHardwareSampleException("PPUDATA refill", null, addressDataBus.KnownMask);
+                throw new UndefinedHardwareSampleException("PPUDATA refill", null, addressDataBus.ReadFaultSample());
             vramReadBuffer = addressDataBus.Value;
         }
 
@@ -60,7 +60,7 @@ internal sealed partial class Rp2C02G
             return;
 
         if (addressDataBus.KnownMask != byte.MaxValue)
-            throw new UndefinedHardwareSampleException("PPU memory read", currentMemoryAccess.Address, addressDataBus.KnownMask);
+            throw new UndefinedHardwareSampleException("PPU memory read", currentMemoryAccess.Address, addressDataBus.ReadFaultSample());
 
         byte readData = addressDataBus.Value;
         LatchPpuMemoryRead(currentMemoryAccess.Target, readData);

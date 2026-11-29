@@ -76,6 +76,7 @@ public sealed class Mb8416ATests
         var fixture = new SramFixture();
         fixture.OpenWrite(0x0010, 0x70);
         fixture.CpuDriver.DriveWithKnownMask(0x96, byte.MaxValue, 0xFE);
+        fixture.Bus.ConnectDriver().Drive(0, 0x80);
         fixture.Bus.Resolve();
         fixture.CpuDriver.Drive(0xC7);
         fixture.ChipEnableN.Value = true;
@@ -84,7 +85,11 @@ public sealed class Mb8416ATests
             Assert.ThrowsExactly<UndefinedSramWriteException>(fixture.Sram.EvaluatePins);
 
         Assert.AreEqual(0x0010, fault.PhysicalAddress);
-        Assert.AreEqual((byte)0xFE, fault.KnownMask);
+        Assert.AreEqual((byte)0x7E, fault.KnownMask);
+        Assert.AreEqual((byte)0x16, fault.Sample.Value);
+        Assert.AreEqual(byte.MaxValue, fault.Sample.DrivenMask);
+        Assert.AreEqual((byte)0x80, fault.Sample.ConflictMask);
+        Assert.AreEqual((byte)0x81, fault.Sample.UndefinedMask);
         Assert.AreEqual((byte)0, fixture.Sram.ReadPhysicalByte(0x0010));
     }
 

@@ -12,7 +12,7 @@ internal sealed class Sn74Ls373AddressLatch(
             return;
 
         if (addressData.KnownMask != byte.MaxValue)
-            throw new UndefinedHardwareSampleException("U2 PPU low address", null, addressData.KnownMask);
+            throw new UndefinedHardwareSampleException("U2 PPU low address", null, addressData.ReadFaultSample());
 
         // While ALE is high, the last settled AD value propagates to A0–A7.
         lowAddress.Value = addressData.Value;

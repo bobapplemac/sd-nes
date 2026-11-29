@@ -177,7 +177,7 @@ internal sealed partial class Rp2A03G(
                 CpuBusOwner.DmcRead => "DMC DMA read",
                 _ => "CPU read"
             };
-            throw new UndefinedCpuReadException(address.Value, dataBus.KnownMask, access);
+            throw new UndefinedCpuReadException(address.Value, dataBus.ReadFaultSample(), access);
         }
 
         return dataBus.Value;

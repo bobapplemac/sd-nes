@@ -1,5 +1,7 @@
 # Demand-based observation
 
+D44 subsequently retired anticipatory fault checkpoints. The checkpoint designs and measurements below describe the historical revisions. [Approved API change, equivalence and new benchmarks](FaultCheckpointReview.md#d44-approved-refinement)
+
 ## Package 1 design
 
 The signal catalog continues to expose all IDs and descriptions. Discovery reads metadata. A snapshot acquires only its requested signals while holding the machine's existing admission lock at a settled edge. Audio, video and throughput continue to use their own settled hardware inputs.

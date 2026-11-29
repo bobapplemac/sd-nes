@@ -146,6 +146,10 @@ The [G0 assessment](#g0-readiness-assessment) records provisional authorization 
 
 Review a live capture replacement from the [machine admission boundary](../../src/SDNES.Core/NesMachine.Observation.cs) through its initial records and the [trace trigger](../../src/SDNES.Core/Observation/TraceCapture.cs). Follow a held PPU address fault through the last successful signal checkpoint and [immutable state materialization](../../src/SDNES.Core/NesMachine.cs). The [cumulative performance report](../Performance/DemandBasedObservation.md) records the implementation revisions, equivalence checks, profiler limits, and throughput tradeoffs. Component-level VAL-012 remains open.
 
+The [fault contract review](../Performance/FaultCheckpointReview.md#simpler-alternatives-and-approval-boundary) proposes retaining the failed bus sample and captured evidence while removing retrospective acquisition of previously unobserved lanes. The current fault contract stays in force pending the owner's decision. The [isolated AccuracyCoin OAMDATA case](../Validation/AccuracyCoinOamData.md) is documented for a separately authorized correctness package.
+
+For the retained hardware-path changes, trace one connected driver from [bus connection through per-bit resolution](../../src/SDNES.Core/Hardware/DataBus8.cs), then follow the internal controller address and external DMA address in [CPU pin publication](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.cs). The directed tests cover attaching a driver without changing the last resolved sample and observing both controller selects together. The native AccuracyCoin result page remained identical to the published baseline.
+
 ## G0 readiness assessment
 
 **Provisionally authorized on 2026-11-27** on the owner's behalf under the recorded temporary delegation. This is a specification readiness decision. Implementation and release gates still require verification, and major hardware components require final owner source acceptance.

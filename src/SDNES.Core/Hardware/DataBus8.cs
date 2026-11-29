@@ -2,7 +2,7 @@ namespace SDNES.Hardware;
 
 internal sealed class DataBus8
 {
-    private readonly List<DataBusDriver> drivers = [];
+    private DataBusDriver[] drivers = [];
     private readonly bool retainsUndrivenBits;
     private byte retainedValue;
 
@@ -26,7 +26,7 @@ internal sealed class DataBus8
     public DataBusDriver ConnectDriver()
     {
         var driver = new DataBusDriver();
-        drivers.Add(driver);
+        drivers = [.. drivers, driver];
         return driver;
     }
 

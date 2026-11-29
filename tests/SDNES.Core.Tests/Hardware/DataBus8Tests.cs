@@ -40,7 +40,7 @@ public sealed class DataBus8Tests
     }
 
     [TestMethod]
-    public void ChangingDriverLeavesPreviousSampleUntilResolution()
+    public void AttachingOrChangingADriverLeavesPreviousSampleUntilResolution()
     {
         var bus = new DataBus8();
         DataBusDriver driver = bus.ConnectDriver();
@@ -53,6 +53,13 @@ public sealed class DataBus8Tests
 
         bus.Resolve();
         Assert.AreEqual((byte)0xC7, bus.Value);
+
+        DataBusDriver addedDriver = bus.ConnectDriver();
+        addedDriver.Drive(0x08, 0x08);
+        Assert.AreEqual((byte)0, bus.ConflictMask);
+        bus.Resolve();
+        Assert.AreEqual((byte)0x08, bus.ConflictMask);
+        Assert.AreEqual((byte)0xF7, bus.KnownMask);
     }
 
     [TestMethod]

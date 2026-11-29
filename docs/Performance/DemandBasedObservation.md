@@ -236,3 +236,11 @@ The full 392-case Release qualification then passed with zero skips. The standar
 | Graphical WAV | 2,033,126 | 4.73% |
 | Workbench | 2,429,833 | 5.66% |
 | Active analyzer | 2,214,545 | 5.16% |
+
+## Shared bus driver experiment
+
+The bare board is identical in `42cd403` and `bafdb92`. A separate 150 million-transition profile of that board reached 14,100,091 transitions/s. CPU samples attributed 9.23% exclusive to `DataBus8.Resolve`, 11.14% to `SettlePpuMemoryPins` and 9.13% to `DriveCpuBusPins`. The worker used 10.55 CPU seconds in 10.64 wall seconds. Test storing the connected bus drivers directly in an array expanded at connection time. This keeps the same explicit `foreach` at each resolution and removes the `List<T>` enumerator from the settled path. Every driver still contributes at each resolution. Driver attachment, masks, retention, register effects and fault timing use the existing contract.
+
+Four interleaved trials per version put bare-board medians at 14,678,643 and 14,619,490 transitions/s over 96 million measured transitions. This does not establish a bare-board gain. Headless medians over 12 million transitions were 2,499,917 and 2,754,351 (+10.2%), with all four pairs favoring the array. Three further interleaved desktop pairs put gameplay at 2,489,731 and 2,530,153 (+1.6%) and WAV at 2,264,992 and 2,263,317 (−0.1%). The separate short matrix gave 2,579,635 headless, 2,344,132 game and 1,991,903 WAV transitions/s for the array. Its bare control also moved materially between batches. The paired trials show a headless benefit and broadly unchanged desktop throughput. Managed bytes per headless transition stayed at 0.02 with zero collections.
+
+The directed bus case confirms that connecting and driving another source leaves the published pins alone until resolution and that the prior driver still contributes. All 392 Release cases, all 16 published replay digests, and the byte-for-byte native AccuracyCoin transcript including its complete result page matched. The retained change is limited to how the existing bus stores its connected driver references.

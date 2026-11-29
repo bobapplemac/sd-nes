@@ -143,6 +143,7 @@ public sealed partial class NesMachine
     {
         RequireOperationalBoard();
         var reader = new ObservationReader<VideoEvent>(capacity);
+        videoReaders.RemoveAll(reader => reader.Closed);
         videoReaders.Add(reader);
         return reader;
     });
@@ -152,6 +153,7 @@ public sealed partial class NesMachine
         RequireOperationalBoard();
         var reader = new ObservationReader<AudioEvent>(capacity);
         reader.Publish(ReadAudioEvent());
+        audioReaders.RemoveAll(reader => reader.Closed);
         audioReaders.Add(reader);
         return reader;
     });
@@ -208,7 +210,6 @@ public sealed partial class NesMachine
                 trace.ObserveEdge(settledClock.Edge, readings);
         }
 
-        videoReaders.RemoveAll(reader => reader.Closed);
         if (board.Reset.ResetN.Value && board.Ppu.DotBoundary)
         {
             elapsedPpuDots++;
@@ -227,12 +228,12 @@ public sealed partial class NesMachine
                 board.Ppu.Scanline, board.Ppu.Dot, pixel.X, pixel.Y, pixel.Color, pixel.Emphasis));
         }
 
-        audioReaders.RemoveAll(reader => reader.Closed);
         AudioLevels channelLevels = board.Cpu.Apu.ChannelLevels;
         if (settledAudioLevels != channelLevels)
         {
             settledAudioLevels = channelLevels;
             AudioEvent audio = ReadAudioEvent();
+            audioReaders.RemoveAll(reader => reader.Closed);
             foreach (ObservationReader<AudioEvent> reader in audioReaders)
                 reader.Publish(audio);
         }
@@ -247,6 +248,7 @@ public sealed partial class NesMachine
 
     private void PublishVideo(VideoEvent video)
     {
+        videoReaders.RemoveAll(reader => reader.Closed);
         foreach (ObservationReader<VideoEvent> reader in videoReaders)
             reader.Publish(video);
     }

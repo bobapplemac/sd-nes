@@ -1101,9 +1101,13 @@ public sealed class ObservationTests
     {
         using var machine = StartMachine([0xA9, 0x37, 0x8D, 0x11, 0x40, 0x4C, 5, 0x80]);
         using ObservationReader<AudioEvent> audio = machine.OpenAudioReader(8);
+        using ObservationReader<AudioEvent> closedAudio = machine.OpenAudioReader(8);
         using ObservationReader<VideoEvent> video = machine.OpenVideoReader(128);
         using ObservationReader<VideoEvent> smallVideo = machine.OpenVideoReader(2);
+        closedAudio.Dispose();
         machine.StepEdges(440);
+        smallVideo.Dispose();
+        machine.StepEdges(32);
 
         ObservationBatch<AudioEvent> audioBatch = audio.ReadAvailable();
         Assert.AreEqual(2, audioBatch.Records.Count);
@@ -1111,6 +1115,9 @@ public sealed class ObservationTests
         Assert.AreEqual((byte)15, audioBatch.Records[0].Triangle);
         Assert.AreEqual((byte)0x37, audioBatch.Records[1].Dmc);
         Assert.AreEqual(0UL, audio.ReadAvailable().DroppedCount);
+        ObservationBatch<AudioEvent> retiredAudio = closedAudio.ReadAvailable();
+        Assert.IsTrue(retiredAudio.Closed);
+        Assert.AreEqual(0UL, retiredAudio.Records.Single().Edge);
         ObservationBatch<VideoEvent> videoBatch = video.ReadAvailable();
         ulong frameEdge = videoBatch.Records[0].Edge;
         Assert.AreEqual(24UL, frameEdge);
@@ -1118,7 +1125,11 @@ public sealed class ObservationTests
         Assert.AreEqual(frameEdge + 8, videoBatch.Records[1].Edge);
         Assert.AreEqual((byte)0, videoBatch.Records[1].X);
         Assert.AreEqual(0UL, videoBatch.DroppedCount);
-        Assert.IsTrue(smallVideo.ReadAvailable().DroppedCount > 0);
+        Assert.IsTrue(videoBatch.Records[^1].Edge > 440);
+        ObservationBatch<VideoEvent> retiredVideo = smallVideo.ReadAvailable();
+        Assert.IsTrue(retiredVideo.Closed);
+        Assert.IsTrue(retiredVideo.DroppedCount > 0);
+        Assert.IsTrue(retiredVideo.Records.All(record => record.Edge <= 440));
     }
 
     private static NesMachine StartMachine(byte[] program, NametableMirroring mirroring = NametableMirroring.Horizontal,

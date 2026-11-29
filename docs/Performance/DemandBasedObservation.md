@@ -213,12 +213,16 @@ For reproduction, power on the fixture and step 28,589,440 transitions. Hold con
 | `5730625ebb330d093787d0099a25532bc5c171aa` | Demand-based immutable machine state materialization |
 | `37e6ec1ff1e57b5ce9d011978711d111e2928a84` | Compact immutable catalog entries |
 | `42cd4034fe2439d6128969334a0b0f9a132a7243` | Reuse APU readings within a CPU cycle for fault checkpoints |
+| `bafdb92a1d882c8f4473d4bf70b30436cd1c9b93` | Reuse settled sprite output readings between chip clock boundaries |
+| `aa38660a2b8887044e3dc7d0525d57ae8290df62` | Store connected bus drivers directly in wiring order |
+| `a23ebf614b48f325360984586875119a12265f84` | Read CPU pin inputs once during publication |
+| `3b77a9add571a609a78ac88026732be93587c65e` | Validate catalog source and destination ranges once per bulk read |
 
 The implementation retains the ability to inspect the complete successful boundary after an undefined sample. Further reductions in checkpoint frequency would need to cover faults after bus resolution and partial chip state changes. Reusing other chip groups across transitions would need their own timing proof. The experiments give no basis for changing the runner or reader lock architecture, or for changing functional DAC sampling. Keep the current Release JIT configuration. [Source review paths](../Planning/OwnerReview.md#demand-based-observation-review)
 
 ## Package 5 sprite-output checkpoints
 
-The [fault contract audit](FaultCheckpointReview.md) records the purpose of the full preceding-edge checkpoint and a proposal for owner review. This package preserves the current contract by retaining the 48 sprite-output readings between PPU dot and CPU reset boundaries. The directed sprite trace checks a newly shifted byte and its retention across all seven following sub-dot transitions. The four-alignment U2 fault fixture continues to compare every post-fault lane against an independent direct reading.
+The [fault contract audit](FaultCheckpointReview.md) records the purpose of the full preceding-edge checkpoint and a proposal for owner review. This package preserves the current contract by retaining the 48 sprite-output readings until the next PPU dot or a CPU-cycle boundary that could assert reset. The directed sprite trace checks a newly shifted byte and its retention across all seven following sub-dot transitions. The four-alignment U2 fault fixture continues to compare every post-fault lane against an independent direct reading.
 
 Three interleaved 12 million-transition trials per workload improved headless median from 1,979,656 to 2,698,999 transitions/s (+36.3%) and graphical WAV from 1,820,097 to 2,243,062 (+23.2%). Each measured pair favored the candidate. All 367 standard Release cases and all 16 published replay digests matched before the full qualification.
 
@@ -279,3 +283,19 @@ The full 392-case Release qualification passed with zero skips. The matrix below
 | Graphical WAV | 2,360,205 | 5.49% |
 | Workbench | 2,702,491 | 6.29% |
 | Active analyzer | 2,323,876 | 5.41% |
+
+## Divider rollover experiment
+
+The post-pin-publication bare-board capture attributed 6.34% exclusive to the PPU clock method and 1.97% to the CPU clock method. Test expressing rollover as a counter reaching its hardware divider period, with the incoming Boolean edge qualification, first-dot delay, reset handling and all later operations in the original order. The CPU repeats after 24 master transitions and the PPU repeats after eight. Compare paired board, headless and game workloads against `3b77a9a`.
+
+Four interleaved pairs put bare-board medians at 15,074,295 and 15,207,220 transitions/s (+0.9%), headless at 2,984,693 and 2,970,635 (−0.5%), and gameplay at 2,667,421 and 2,709,486 (+1.6%). Board trials used 96 million transitions and machine and game trials used 12 million. The candidate passed the standard suite, including four divider cases, and all 16 replay digests matched. The throughput results were small and mixed, so the change was reverted.
+
+## PPU memory strobe experiment
+
+The post-pin-publication bare-board profile attributed 11.72% exclusive to `SettlePpuMemoryPins`. Test reading ALE and `/RD` once per call and using their levels to select the ordinary data, overlap or address path. Keep the same U2 sample, the old-address data drive on a newly asserted read, and both evaluations where the overlap can present a different address. The experiment changes the shape of the branch, with no deferred settling or new pin cache across transitions.
+
+Four interleaved pairs put bare-board medians at 15,277,612 and 15,136,717 transitions/s (−0.9%), headless at 2,968,315 and 2,949,977 (−0.6%), and gameplay at 2,655,462 and 2,704,358 (+1.8%). Board trials used 96 million transitions and machine and game trials used 12 million. All 367 standard Release cases and all 16 replay digests matched. The mixed throughput results did not support replacing the existing strobe order and branching, and the candidate was reverted.
+
+## Remaining measured cost
+
+A 24 million-transition managed headless capture of retained `3b77a9a` attributed 67.53% inclusive to catalog acquisition and 19.44% to the motherboard step. The worker used 8.41 CPU seconds in 8.39 wall seconds, within the resolution of the Windows thread accounting. The experiment captured 2.86 million transitions/s. A caller asking for an unobserved pin after failure still has a settled result under the current contract. Larger savings would require reducing retrospective acquisition or adding more timing-dependent state reuse. The former is a documented owner decision, and the latter needs a new timing proof and a complexity tradeoff that the remaining local experiments do not justify. [Fault contract proposal](FaultCheckpointReview.md#simpler-alternatives-and-approval-boundary)

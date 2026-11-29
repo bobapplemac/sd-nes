@@ -144,6 +144,8 @@ The [G0 assessment](#g0-readiness-assessment) records provisional authorization 
 
 ### Demand-based observation review
 
+The owner renewed autonomous canonical performance work after the first optimization phase. The scope includes localized motherboard and chip improvements supported by measurements and equivalence tests. Continue on local `main` and keep the published baseline available. Changes to the fault contract and any correction for the native AccuracyCoin failure require separate approval.
+
 Review a live capture replacement from the [machine admission boundary](../../src/SDNES.Core/NesMachine.Observation.cs) through its initial records and the [trace trigger](../../src/SDNES.Core/Observation/TraceCapture.cs). Follow a held PPU address fault through the last successful signal checkpoint and [immutable state materialization](../../src/SDNES.Core/NesMachine.cs). The [cumulative performance report](../Performance/DemandBasedObservation.md) records the implementation revisions, equivalence checks, profiler limits, and throughput tradeoffs. Component-level VAL-012 remains open.
 
 The [fault contract review](../Performance/FaultCheckpointReview.md#simpler-alternatives-and-approval-boundary) proposes retaining the failed bus sample and captured evidence while removing retrospective acquisition of previously unobserved lanes. The current fault contract stays in force pending the owner's decision. The [isolated AccuracyCoin OAMDATA case](../Validation/AccuracyCoinOamData.md) is documented for a separately authorized correctness package.

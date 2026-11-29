@@ -146,3 +146,48 @@ The four-alignment directed fault test checks the bulk checkpoint against separa
 | Active analyzer | 1,108,292 | 1,054,761–1,110,902 | 2.58% | 23.38 |
 
 The observer-free headless trials still had zero collections. The WAV trials had 6–7 collections of each generation. The bare motherboard path was unchanged and illustrates variation across separate batches. The interleaved comparison is the stronger evidence for the catalog change.
+
+## Reader-status experiment
+
+On `37e6ec1`, test whether the settled publisher spends meaningful CPU time acquiring the reader buffer lock just to check closure. The package 2 WAV capture exposed `List.RemoveAll` and `ObservationReader.Closed` together on about 9% of sampled stacks, with unresolved exclusive runtime attribution. Compare equivalent uncapped headless A/V and graphical WAV workloads. An internal volatile closure flag would let the simulation skip the status locks. Publication, buffer drains, final timestamps and closure would still use the same lock, and publication would still check closure while holding it.
+
+Three interleaved 12 million-transition trials per workload put the headless A/V medians at 1,108,346 with the lock and 1,107,430 with the volatile flag. WAV medians were 1,026,105 and 1,057,732, with individual pairs favoring both versions. The evidence did not justify changing synchronization, and the experiment was reverted.
+
+## Execution-lock experiment
+
+Test holding the execution lock across successive runner edges until a control request or configured pacing requires `Monitor.Wait`. The existing wait releases the monitor. Each master edge still checks the pending admission ticket before advancing, so there is no change to the earliest boundary at which a command can take effect. This removes an uncontended acquire/release pair per edge in the continuous runner. Compare uncapped runner and graphical WAV to measure whether that work is significant beside fault-checkpoint acquisition.
+
+Three interleaved 8.4 million-transition trials per workload put the runner medians at 1,149,020 with per-edge acquisition and 1,129,794 with the longer hold. WAV medians were 1,001,738 and 1,014,808. The small WAV gain and mixed runner results did not support a longer monitor hold, and the experiment was reverted.
+
+## Package 4 design
+
+The follow-up headless profile at `37e6ec1` still attributed 81.24% inclusive and 77.72% exclusive to full catalog acquisition. The worker used 12.23 CPU seconds in 12.30 wall seconds. The largest remaining candidate is repeated acquisition of the APU register group inside one CPU cycle.
+
+The RP2A03G changes APU diagnostic state at CPU-cycle closure. This includes APU register writes, status reads, frame and channel clocks, completed DMC reads, and shared reset sampling. Those paths do not change APU register readings between CPU boundaries. A fault checkpoint can retain that group within the same completed CPU-cycle index and acquire it afresh at the first checkpoint in a new cycle. Other lanes retain the existing full acquisition schedule. Keep one CPU-cycle marker for the checkpoint as a whole and clear it on cold power-on. Live snapshots and selected trace acquisition still use the settled-edge path. No extra hardware cadence, deferred execution, or observer history is introduced. [CPU clock and register accesses](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.cs) · [DMA completion](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.Dma.cs)
+
+### Package 4 validation
+
+The directed U2 fault fixture programs `$4011` before a non-dot fault and compares every preserved reading with a separate single-lane read, across all four startup alignments. Both package 3 and package 4 passed the full 392-case Release suite with no skips, including commercial frame hashes, the 12 pinned AccuracyCoin qualifications, eight pinned Blargg cases, and all CPU vectors. All 16 published-baseline replay digests also match package 4.
+
+### Package 4 measurements
+
+Three interleaved 12 million-transition trials per workload improved the observer-free machine median from 1,038,212 to 1,981,629 transitions/s (+90.9%) and the graphical WAV median from 1,016,969 to 1,859,048 (+82.8%). Each headless and WAV pair favored the package 4 change.
+
+The full 4.8 million-transition matrix contains three successful fresh-process trials in each scenario. One WAV launch was excluded when Windows reused a process ID with an existing file name. The harness now uses a unique file name before timing begins, and the remaining trials used that fix. The failed start produced no benchmark sample.
+
+| Scenario | Package 4 transitions/s | Range | Native speed | Managed B/transition |
+|---|---:|---:|---:|---:|
+| Bare motherboard | 12,548,846 | 11,977,004–12,806,523 | 29.21% | <0.01 |
+| Motherboard + full catalog | 727,974 | 662,288–781,606 | 1.69% | <0.01 |
+| Headless machine | 1,949,751 | 1,904,446–2,123,412 | 4.54% | 0.02 |
+| Headless video | 2,161,395 | 2,018,007–2,163,014 | 5.03% | 4.66 |
+| Headless A/V | 2,036,135 | 1,966,711–2,204,133 | 4.74% | 4.68 |
+| Headless runner | 2,187,095 | 2,089,877–2,244,994 | 5.09% | 0.01 |
+| Graphical game | 2,047,828 | 2,024,149–2,137,194 | 4.77% | 5.30 |
+| Graphical WAV | 1,690,786 | 1,671,575–1,780,388 | 3.94% | 5.45 |
+| Workbench | 2,051,113 | 2,001,705–2,053,192 | 4.78% | 13.20 |
+| Active analyzer | 1,823,376 | 1,810,832–1,872,661 | 4.24% | 15.92 |
+
+Compared with the published matrix, the cumulative medians were 3.93× for headless stepping, 3.09× for graphical gameplay, 3.06× for graphical WAV, and 3.30× for the active logic analyzer. Headless trials still had zero collections. The WAV trials had seven collections of each generation. The uncapped simulation worker used approximately one logical processor.
+
+In the final headless profile, bulk catalog acquisition accounted for 71.35% inclusive and 66.81% exclusive. The motherboard step accounted for 16.45% inclusive and 4.91% exclusive. The worker used 7.53 CPU seconds in 7.57 wall seconds during 16 million measured transitions. The core checkpoint remains the largest cost. Extending cross-edge reuse to CPU or PPU readings would require tracking additional timing conditions such as the PPU CPU port, reset and in-flight bus changes.

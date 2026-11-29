@@ -63,7 +63,7 @@ internal sealed class DesktopBenchmark : Application
         {
             Read<ComboBox>(audio, "mode").SelectedIndex = 2;
             Directory.CreateDirectory("artifacts/performance/raw");
-            string path = $"artifacts/performance/raw/benchmark-{Environment.ProcessId}.wav";
+            string path = $"artifacts/performance/raw/benchmark-{Environment.ProcessId}-{Guid.NewGuid():N}.wav";
             Call(audio, "StartRecording", File.Open(path, FileMode.CreateNew, FileAccess.Write), Path.GetFileName(path));
         }
         else

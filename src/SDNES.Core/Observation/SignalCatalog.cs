@@ -6,7 +6,7 @@ internal static class SignalCatalog
 {
     private readonly record struct SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
 
-    private static readonly SignalSource[] Sources =
+    private static readonly SignalSource[] BoardCpuAndPpuSources =
     [
         Wire("Board.MasterClock", board => board.Oscillator.Clock),
         Wire("Board.ResetN", board => board.Reset.ResetN, activeLow: true),
@@ -120,7 +120,11 @@ internal static class SignalCatalog
         Counter("Rp2C02G.DotPhase", 3, board => (uint)board.Ppu.DotPhase),
         Counter("Rp2C02G.OddFrame", 1, board => board.Ppu.OddFrame ? 1U : 0U),
         Counter("Rp2C02G.RenderingEnabled", 1, board => board.Ppu.RenderingEnabled ? 1U : 0U),
-        Counter("Rp2C02G.RegisterWarmupComplete", 1, board => board.Ppu.RegisterWarmupComplete ? 1U : 0U),
+        Counter("Rp2C02G.RegisterWarmupComplete", 1, board => board.Ppu.RegisterWarmupComplete ? 1U : 0U)
+    ];
+
+    private static readonly SignalSource[] ApuSources =
+    [
         Counter("Apu.FrameSequenceAge", 16, board => (uint)board.Cpu.Apu.FrameSequenceAge),
         Counter("Apu.FrameFiveStepMode", 1, board => board.Cpu.Apu.FiveStepMode ? 1U : 0U),
         Counter("Apu.FrameProgrammedFiveStepMode", 1, board => board.Cpu.Apu.ProgrammedFiveStepMode ? 1U : 0U),
@@ -216,6 +220,8 @@ internal static class SignalCatalog
         Counter("Apu.DmcLevel", 7, board => board.Cpu.Apu.Dmc.DigitalLevel)
     ];
 
+    private static readonly SignalSource[] Sources = [.. BoardCpuAndPpuSources, .. ApuSources];
+
     private static readonly Dictionary<string, int> Indices = Sources
         .Select((source, index) => (source.Description.Id, index))
         .ToDictionary(entry => entry.Id, entry => entry.index, StringComparer.Ordinal);
@@ -231,9 +237,10 @@ internal static class SignalCatalog
         return index;
     }
 
-    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target)
+    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target, bool sampleApuSignals = true)
     {
-        for (int index = 0; index < Sources.Length; index++)
+        int signalCount = sampleApuSignals ? Sources.Length : BoardCpuAndPpuSources.Length;
+        for (int index = 0; index < signalCount; index++)
             target[index] = Sources[index].Read(board);
     }
 

@@ -13,6 +13,7 @@ public sealed partial class NesMachine
     private readonly SignalReading[] acquiredSignals = new SignalReading[SignalCatalog.Descriptions.Count];
     private readonly ulong?[] signalAcquiredAtEdge = new ulong?[SignalCatalog.Descriptions.Count];
     private ulong? checkpointEdge;
+    private ulong? checkpointApuCpuCycle;
     private readonly List<TraceCapture> traces = [];
     private readonly List<ObservationReader<VideoEvent>> videoReaders = [];
     private readonly List<ObservationReader<AudioEvent>> audioReaders = [];
@@ -138,6 +139,7 @@ public sealed partial class NesMachine
         generatedVideoFrames = 0;
         settledAudioLevels = motherboard!.Cpu.Apu.ChannelLevels;
         checkpointEdge = null;
+        checkpointApuCpuCycle = null;
         Array.Clear(signalAcquiredAtEdge);
         CheckpointSignalsBeforeFaultRisk(motherboard);
     }
@@ -225,7 +227,10 @@ public sealed partial class NesMachine
         if (!nextCpuBoundary && !nextPpuDot && !addressLatchStillSampling)
             return;
 
-        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint);
+        // RP2A03G register access, channel clocks, DMC completion and reset change APU state only at CPU closure.
+        ulong cpuCycle = settledClock.Edge / Rp2A03G.MasterTransitionsPerCpuCycle;
+        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint, sampleApuSignals: checkpointApuCpuCycle != cpuCycle);
+        checkpointApuCpuCycle = cpuCycle;
         checkpointEdge = settledClock.Edge;
     }
 

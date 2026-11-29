@@ -213,7 +213,12 @@ public sealed class NesMachineTests
     {
         using var machine = new NesMachine(ppuStartupOffset: offset);
         var prg = new byte[16_384];
-        byte[] program = [0xA9, 0x00, 0x8D, 0x07, 0x20, 0x4C, 0x05, 0x80]; // Store through PPUDATA, then loop.
+        byte[] program =
+        [
+            0xA9, 0x37, 0x8D, 0x11, 0x40, // Set the DMC DAC before the address phase.
+            0xA9, 0x00, 0x8D, 0x07, 0x20, // Store through PPUDATA.
+            0x4C, 0x0A, 0x80
+        ];
         program.CopyTo(prg, 0);
         prg[0x3FFD] = 0x80;
         machine.InsertCartridge(NromCartridge.Create(NromVariant.Nrom128, NametableMirroring.Horizontal, prg, new byte[8_192]));
@@ -225,6 +230,7 @@ public sealed class NesMachineTests
             || board.Cpu.CpuCyclePhase == 23))
             settled = machine.StepEdges(1);
         Assert.IsTrue(settled.Edge < 1_000);
+        Assert.AreEqual((byte)0x37, board.Cpu.Apu.Dmc.DigitalLevel);
         // Read each lane directly to check the bulk checkpoint against the last successful board state.
         SignalReading[] expected = Enumerable.Range(0, SignalCatalog.Descriptions.Count)
             .Select(index => SignalCatalog.ReadSettledSignal(board, index)).ToArray();

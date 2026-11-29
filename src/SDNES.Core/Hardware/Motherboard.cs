@@ -53,6 +53,7 @@ internal sealed class Motherboard
     public Rp2C02G Ppu { get; }
     public NromBoard? Cartridge { get; }
     internal Mmc1Board? Mmc1 { get; }
+    internal Mmc3Board? Mmc3 { get; }
     public StandardController? Controller1 { get; }
     public StandardController? Controller2 { get; }
 
@@ -85,6 +86,10 @@ internal sealed class Motherboard
         {
             Mmc1 = new Mmc1Board(mmc1, CpuData, PpuAddressData);
         }
+        else if (cartridge is Mmc3Cartridge mmc3)
+        {
+            Mmc3 = new Mmc3Board(mmc3, CpuData, PpuAddressData);
+        }
 
         if (controller1Connected)
             Controller1 = new StandardController(Out0, ControllerRead1N, ControllerSerial1N);
@@ -100,7 +105,8 @@ internal sealed class Motherboard
         // These selects still describe the closing CPU cycle. The resolved pins
         // feed the external DMA read. Only qualified controller bits can override retention.
         bool wramDrivingOamRead = !WramChipEnableN.Value && Cpu.OamDmaReading;
-        bool retainControllerBits = !CartridgeRomSelectN.Value && (Cartridge is not null || Mmc1 is not null)
+        bool retainControllerBits = ((!CartridgeRomSelectN.Value && (Cartridge is not null || Mmc1 is not null))
+            || Mmc3?.DrivesCpuData == true)
             && Cpu.DmaControllerReadOverlap;
         ControllerReadBuffer? selectedController = retainControllerBits
             ? ControllerRead1N.Value ? controller2ReadBuffer : controller1ReadBuffer : null;
@@ -145,6 +151,12 @@ internal sealed class Motherboard
         Cartridge?.PrgRom.EvaluatePins();
         Mmc1?.SettleCpuPins(CpuAddress.Value, M2.Value && M2Driven.Value && CpuBusValid.Value,
             CpuRead.Value, Oscillator.MasterTransition);
+        if (Mmc3 is not null)
+        {
+            bool m2 = M2.Value && M2Driven.Value;
+            Mmc3.SettleCpuPins(CpuAddress.Value, m2, m2 && CpuBusValid.Value, CpuRead.Value);
+            CartridgeIrqN.Value = Mmc3.IrqN;
+        }
         Controller1?.SampleLoadAndClock();
         Controller2?.SampleLoadAndClock();
         controller1ReadBuffer.DriveCpuDataPins();
@@ -158,7 +170,7 @@ internal sealed class Motherboard
     {
         bool nromWriteContention = Cartridge is not null && !CartridgeRomSelectN.Value && !CpuRead.Value;
         bool dmaControllerContention = Cpu.DmaControllerReadOverlap &&
-            ((Cartridge is not null && !CartridgeRomSelectN.Value) || Mmc1?.DrivesCpuData == true
+            ((Cartridge is not null && !CartridgeRomSelectN.Value) || Mmc1?.DrivesCpuData == true || Mmc3?.DrivesCpuData == true
                 || (!WramChipEnableN.Value && Cpu.OamDmaReading));
         CpuData.Resolve(nromWriteContention ? byte.MaxValue : dmaControllerContention ? (byte)0x1F : (byte)0);
     }
@@ -173,6 +185,13 @@ internal sealed class Motherboard
         {
             CiramChipEnableN.Value = (PpuUpperAddress.Value & 0x2000) == 0;
             CiramA10.Value = Mmc1.CiramA10(PpuUpperAddress.Value);
+        }
+        if (Mmc3 is not null)
+        {
+            Mmc3.SetPpuAddress(PpuUpperAddress.Value);
+            CartridgeIrqN.Value = Mmc3.IrqN;
+            CiramChipEnableN.Value = (PpuUpperAddress.Value & 0x2000) == 0;
+            CiramA10.Value = Mmc3.CiramA10(PpuUpperAddress.Value);
         }
         bool readWasAlreadyDrivingData = ppuReadWasActive;
         ppuReadWasActive = !PpuReadN.Value;
@@ -199,6 +218,7 @@ internal sealed class Motherboard
             Ciram.EvaluatePins();
             Cartridge?.ChrRom.EvaluatePins();
             Mmc1?.SettleChrPins(PpuMemoryAddress.Value, CiramChipEnableN.Value, read: false);
+            Mmc3?.SettleChrPins(PpuMemoryAddress.Value, CiramChipEnableN.Value, read: false, write: false);
             PpuAddressData.Resolve();
             ppuAddressLatch.LatchLowAddress();
             DrivePpuAndCiramAddressBuses();
@@ -214,6 +234,7 @@ internal sealed class Motherboard
         Ciram.EvaluatePins();
         Cartridge?.ChrRom.EvaluatePins();
         Mmc1?.SettleChrPins(PpuMemoryAddress.Value, CiramChipEnableN.Value, read: !PpuReadN.Value);
+        Mmc3?.SettleChrPins(PpuMemoryAddress.Value, CiramChipEnableN.Value, !PpuReadN.Value, !PpuWriteN.Value);
         PpuAddressData.Resolve();
     }
 
@@ -226,6 +247,7 @@ internal sealed class Motherboard
             Wram.CancelWriteWindow();
             Ciram.CancelWriteWindow();
             Mmc1?.CancelWriteWindow();
+            Mmc3?.CancelWriteWindows();
         }
     }
 

@@ -55,7 +55,7 @@ To reproduce the full result, obtain the pinned ROM locally, verify its SHA-256,
 
 Execution remains below real time on the measured system. Live audio can be intermittent. Offline WAV recording plays back at the intended speed.
 
-Supported cartridge hardware includes the NROM baseline and the MMC1 development package. The MMC1 record identifies the admitted NES 2.0 board configurations and Tetris qualification. The initial scope excludes 10NES authentication, the expansion port, and analog electrical behavior. Exact coincident CPU-port and OAM evaluation or fetch strobes remain unqualified. Immediate OAM row-copy behavior under D34 and the exact pre-render sprite transition under D43 remain uncertain. Component-level VAL-012 acceptance, full reference conformance, and formal release approval remain open. [MMC1 development qualification](docs/Hardware/Mmc1Expansion.md) · [Release review](docs/Planning/OwnerReview.md#release-review)
+Supported cartridge hardware includes the NROM baseline and the MMC1 and MMC3 development packages. The mapper records identify the admitted NES 2.0 board configurations and fixture qualification. The initial scope excludes 10NES authentication, the expansion port, and analog electrical behavior. Exact coincident CPU-port and OAM evaluation or fetch strobes remain unqualified. Immediate OAM row-copy behavior under D34 and the exact pre-render sprite transition under D43 remain uncertain. Component-level VAL-012 acceptance, full reference conformance, and formal release approval remain open. [MMC1 development qualification](docs/Hardware/Mmc1Expansion.md) · [MMC3 development qualification](docs/Hardware/Mmc3Expansion.md) · [Release review](docs/Planning/OwnerReview.md#release-review)
 
 ## Document conventions
 

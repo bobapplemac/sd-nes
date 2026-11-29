@@ -27,11 +27,27 @@ The human-readable C# source is a primary deliverable, at least as important as 
 
 - The modeled NES-CPU-07 board includes the RP2A03G CPU and APU, RP2C02G-0 PPU, motherboard memory, two standard controller ports, and NROM-128 and NROM-256 cartridges with fixed horizontal or vertical mirroring.
 - The Windows-first Avalonia game window displays video, accepts controller input, and offers clock controls, palette selection, offline WAV capture, and measured throughput. The workbench shows signals, waveforms, and physical memory. The CLI supports repeatable headless experiments.
-- In owner demonstrations, Donkey Kong and Super Mario Bros. reached their title screens. Super Mario Bros. ran into World 1-1 with controller input, scrolling, and sprite/background rendering. The owner listened to a local WAV recording and reported that the music and sound effects sounded as expected. [Owner integration record](docs/Planning/OwnerReview.md#owner-integration-demonstration)
+- In owner demonstrations, Donkey Kong and Super Mario Bros. reached their title screens. On the optimized graphical build, the owner completed Super Mario Bros. World 1-1 at approximately 30% of native speed. In an earlier demonstration, the owner reported that the music and effects in a local WAV recording sounded as expected. [Owner integration record](docs/Planning/OwnerReview.md#owner-integration-demonstration)
+
+## Performance
+
+Release JIT benchmarks ran on an AMD Ryzen 9 5950X with Windows 11 25H2 x64, .NET SDK 10.0.401 and runtime 10.0.12. Each median uses three fresh processes, an authored deterministic NROM workload, 2.2 million warmup transitions, and a target of 24 million measured transitions. The desktop tests use the uncapped Avalonia game window and count its actual simulated transitions. [Methodology and reproduction](docs/Performance/PostD44Performance.md#combined-release-results)
+
+| Workload | Median master transitions/s | Approximate native speed |
+| --- | ---: | ---: |
+| Bare motherboard | 19.30 million | 45% |
+| Headless machine | 16.87 million | 39% |
+| Game window with live audio | 11.64 million | 27% |
+| Game window with WAV recording | 8.57 million | 20% |
+| Game window with active logic analyzer | 8.13 million | 19% |
+
+The original published revision, `54fcb02`, sustained 14.19 million transitions/s on the bare motherboard over the same 24 million-transition interval. The optimized build is 36% faster in that workload. Compared with the original shorter runs, the measured headless rate is about 34× higher and the game-window rate about 18× higher. Those two comparisons use different measurement intervals. Headless allocation fell from 72.02 to 0.02 managed bytes per transition. Each master transition still runs through the canonical hardware model. [Original measurements](docs/Performance/README.md) · [D44 fault contract and results](docs/Performance/FaultCheckpointReview.md#d44-approved-refinement)
 
 ## Preview limits
 
-The owner observed about **0.7–1.0 generated frames per second** with the game window running uncapped and recording WAV on a Ryzen system. That was about **1.15–1.5% of native speed**. Expect slow execution and intermittent live audio. Use offline WAV recording for playback at the intended speed. This baseline models each master-clock transition for observability and has no real-time performance target.
+Execution remains below real time on the measured system. Live audio can be intermittent. Offline WAV recording plays back at the intended speed.
+
+The optimized preview passed all 392 applicable Release cases and scored **146/147** with zero skips in the complete pinned AccuracyCoin ROM. The sole failure is **PPU Misc. → Address $2004 behavior**. A rendering-time OAMDATA write preserves the two low OAMADDR bits in this preview, where the test expects them to clear. [AccuracyCoin investigation](docs/Validation/AccuracyCoinOamData.md)
 
 Supported cartridge hardware is NROM. MMC1, 10NES authentication, the expansion port, and analog electrical behavior are outside the current implementation boundary. Some immediate OAM effects and an exact sprite pre-render transition still have qualified limitations. This source publication is a development preview. Component-level owner source acceptance, full reference conformance, and formal release approval remain open. [Scope and limitations](docs/Project/Charter.md#scope) · [Release review](docs/Planning/OwnerReview.md#release-review)
 

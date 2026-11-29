@@ -67,7 +67,9 @@ The owner evaluated the build with offline WAV recording and throughput reportin
 
 The owner recorded approximately 17.5 simulated seconds of Super Mario Bros. audio and judged the music, effects, pitch, tempo, and channel interaction correct by ear. This is a directed integration demonstration. Exhaustive gameplay coverage and bit-perfect audio validation remain outside the evidence. Uncapped execution fell short of sustaining live host audio. The offline recording provided the intended playback speed, and the throughput readout worked during the demonstration.
 
-With the game window running uncapped and recording WAV on the owner's Ryzen system, the owner observed 500,000–650,000 master transitions/s, 20,000–27,000 CPU cycles/s, 60,000–81,000 PPU dots/s, about 0.7–1.0 generated frames/s, and about 1.15–1.5% native speed or 67–86× slower than real time. These observations used the graphical readout. The impression that one logical processor appeared underused is unverified. Formal characterization will measure simulation-thread CPU time and waits independently of logical-processor migration.
+Before optimization, the owner observed 500,000–650,000 master transitions/s, 20,000–27,000 CPU cycles/s, 60,000–81,000 PPU dots/s, and 0.7–1.0 generated frames/s with uncapped WAV recording on a Ryzen system. The graphical readout showed 1.15–1.5% native speed. Formal profiling subsequently measured simulation-thread CPU time independently of processor migration. [Original characterization](../Performance/README.md)
+
+On the optimized graphical implementation, the owner completed Super Mario Bros. World 1-1 at approximately 30% of native speed. This is a successful owner gameplay demonstration of the development preview. The owner confirmed completion of the autonomous optimization goal and authorized publishing the optimized preview before the separate OAMDATA correctness package. Component-level VAL-012 and formal release approval remain open. [Optimized performance and validation](../Performance/PostD44Performance.md)
 
 ## Review queue
 

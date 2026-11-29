@@ -5,6 +5,8 @@ internal sealed class DataBus8
     private DataBusDriver[] drivers = [];
     private readonly bool retainsUndrivenBits;
     private byte retainedValue;
+    private bool resolutionPending = true;
+    private byte resolvedLowDominantConflictMask;
 
     public DataBus8()
     {
@@ -28,13 +30,17 @@ internal sealed class DataBus8
 
     public DataBusDriver ConnectDriver()
     {
-        var driver = new DataBusDriver();
+        var driver = new DataBusDriver(this);
         drivers = [.. drivers, driver];
         return driver;
     }
 
     public void Resolve(byte lowDominantConflictMask = 0)
     {
+        // Driver changes leave the closing sample intact until this settle point.
+        if (!resolutionPending && resolvedLowDominantConflictMask == lowDominantConflictMask)
+            return;
+
         int drivenHigh = 0;
         int drivenLow = 0;
         int undefinedDrive = 0;
@@ -56,7 +62,11 @@ internal sealed class DataBus8
 
         KnownMask = (byte)(knownDriven | knownUndriven);
         Value = (byte)((drivenHigh & ~drivenLow & knownDriven) | (retainedValue & knownUndriven));
+        resolvedLowDominantConflictMask = lowDominantConflictMask;
+        resolutionPending = false;
     }
+
+    internal void MarkDriveChanged() => resolutionPending = true;
 
     public void RetainCompletedTransfer(byte selectedDriverValue = 0, byte selectedDriverKnownMask = 0)
     {
@@ -66,7 +76,12 @@ internal sealed class DataBus8
         // A cycle may refresh individual bits even when another bit is indeterminate.
         int refreshMask = DrivenMask & KnownMask;
         int selectedDriverRefreshMask = refreshMask & selectedDriverKnownMask;
-        retainedValue = (byte)((retainedValue & ~refreshMask) | (Value & refreshMask & ~selectedDriverRefreshMask)
+        byte nextRetainedValue = (byte)((retainedValue & ~refreshMask) | (Value & refreshMask & ~selectedDriverRefreshMask)
             | (selectedDriverValue & selectedDriverRefreshMask));
+        if (nextRetainedValue != retainedValue)
+        {
+            retainedValue = nextRetainedValue;
+            resolutionPending = true;
+        }
     }
 }

@@ -1,6 +1,6 @@
 namespace SDNES.Hardware;
 
-internal sealed class DataBusDriver
+internal sealed class DataBusDriver(DataBus8 bus)
 {
     public byte DrivenValue { get; private set; }
     public byte DriveMask { get; private set; }
@@ -13,9 +13,14 @@ internal sealed class DataBusDriver
 
     public void DriveWithKnownMask(byte value, byte driveMask, byte knownMask)
     {
+        byte knownDrivenMask = (byte)(knownMask & driveMask);
+        if (DrivenValue == value && DriveMask == driveMask && KnownMask == knownDrivenMask)
+            return;
+
         DrivenValue = value;
         DriveMask = driveMask;
-        KnownMask = (byte)(knownMask & driveMask);
+        KnownMask = knownDrivenMask;
+        bus.MarkDriveChanged();
     }
 
     public void Release()

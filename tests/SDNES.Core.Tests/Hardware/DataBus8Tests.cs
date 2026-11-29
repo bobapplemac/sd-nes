@@ -117,11 +117,16 @@ public sealed class DataBus8Tests
         bus.ConnectDriver().Drive(0x3C);
 
         bus.Resolve(lowDominantConflictMask: byte.MaxValue);
-        bus.RetainCompletedTransfer();
 
         Assert.AreEqual((byte)0x24, bus.Value);
         Assert.AreEqual((byte)0x99, bus.ConflictMask);
         Assert.AreEqual(byte.MaxValue, bus.KnownMask);
+
+        // The same drives can resolve differently when the circuit's qualification changes.
+        bus.Resolve();
+        Assert.AreEqual((byte)0x24, bus.Value);
+        Assert.AreEqual((byte)0x99, bus.ConflictMask);
+        Assert.AreEqual((byte)0x66, bus.KnownMask);
     }
 
     [TestMethod]

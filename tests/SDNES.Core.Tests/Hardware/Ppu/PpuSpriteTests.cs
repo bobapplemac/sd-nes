@@ -6,6 +6,61 @@ namespace SDNES.Tests.Hardware.Ppu;
 public sealed partial class PpuRegisterAndTimingTests
 {
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    public void OamDataWriteClocksTheSpriteIndexOnlyDuringRendering(int startupOffset)
+    {
+        var fixture = new PpuFixture(startupOffset);
+        fixture.AdvanceDots(261 * 341 + 320);
+        Assert.AreEqual((261, 320), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+
+        // Forced blanking still stores to an unaligned address and advances one byte.
+        fixture.WriteRegister(3, 0x25);
+        fixture.WriteRegister(4, 0xA5);
+        Assert.AreEqual((byte)0x26, fixture.Ppu.OamAddress);
+        Assert.AreEqual((byte)0xA5, fixture.Ppu.ReadPhysicalOam(0x25));
+
+        fixture.WriteRegister(1, 0x08);
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((261, 321), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        AssertRenderingWrite(0x24, 0x28);
+        AssertRenderingWrite(0x25, 0x28);
+        AssertRenderingWrite(0x26, 0x28);
+        AssertRenderingWrite(0x27, 0x28);
+
+        fixture.WriteRegister(1, 0x10);
+        fixture.AdvanceDots(22);
+        Assert.AreEqual((0, 2), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        AssertRenderingWrite(0xFF, 0x00);
+
+        fixture.AdvanceDots(240 * 341 - 3);
+        Assert.AreEqual((239, 340), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        AssertRenderingWrite(0xFD, 0x00);
+
+        fixture.AdvanceDots(1);
+        Assert.AreEqual((240, 0), (fixture.Ppu.Scanline, fixture.Ppu.Dot));
+        Assert.IsTrue(fixture.Ppu.RenderingEnabled);
+        fixture.WriteRegister(3, 0xFF);
+        fixture.WriteRegister(4, 0x5A);
+        Assert.AreEqual((byte)0, fixture.Ppu.OamAddress);
+        fixture.WriteRegister(3, 0xFF);
+        Assert.AreEqual((byte)0x5A, fixture.ReadRegister(4));
+        Assert.AreEqual((byte)0xFF, fixture.Ppu.OamAddress);
+
+        void AssertRenderingWrite(byte initialAddress, byte nextSpriteAddress)
+        {
+            fixture.WriteRegister(3, initialAddress);
+            byte[] oamBeforeWrite = Enumerable.Range(0, 256).Select(fixture.Ppu.ReadPhysicalOam).ToArray();
+            fixture.WriteRegister(4, 0xFF);
+            Assert.AreEqual(nextSpriteAddress, fixture.Ppu.OamAddress);
+            CollectionAssert.AreEqual(oamBeforeWrite,
+                Enumerable.Range(0, 256).Select(fixture.Ppu.ReadPhysicalOam).ToArray());
+        }
+    }
+
+    [TestMethod]
     public void OamAddressWriteDuringSpriteIdleSeedsTheNextEvaluation()
     {
         var fixture = new PpuFixture();

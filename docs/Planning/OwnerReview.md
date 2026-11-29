@@ -156,6 +156,8 @@ For the retained hardware-path changes, trace one connected driver from [bus con
 
 For the subsequent timing-preserving changes, trace the held CPU pins through phases 0, 9 and 12 and through shared reset. Follow a PPU address from its dot strobe through a transparent U2 sample between dots, then through a forced undefined AD drive at that boundary. The [post-D44 report](../Performance/PostD44Performance.md) records the per-package test results, timings, and reverted candidates. Review CPU and PPU source under the existing component-level VAL-012 entries.
 
+For the local OAMDATA correction, follow a natural CPU-port write close through `SampleCpuPortPins` into `WriteOamData`. Compare the six-bit sprite increment and two cleared address bits during rendering with the byte write and increment during blanking. Review the rendering boundary evidence and the separately tracked D34 row-copy uncertainty. Owner VAL-012 review remains pending. [PPU CPU-port source](../../src/SDNES.Core/Hardware/Ppu/Rp2C02G.CpuPort.cs) · [OAMDATA evidence and checks](../Validation/AccuracyCoinOamData.md)
+
 ## G0 readiness assessment
 
 **Provisionally authorized on 2026-11-27** on the owner's behalf under the recorded temporary delegation. This is a specification readiness decision. Implementation and release gates still require verification, and major hardware components require final owner source acceptance.

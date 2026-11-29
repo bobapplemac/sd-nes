@@ -168,7 +168,8 @@ internal sealed partial class Rp2C02G
     {
         if (RenderingAddressingActive)
         {
-            OamAddress = unchecked((byte)(OamAddress + 4));
+            // The rendering write clocks the sprite index and clears the two byte-index bits.
+            OamAddress = (byte)((OamAddress + 4) & 0xFC);
             return;
         }
 

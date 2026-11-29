@@ -71,3 +71,50 @@ Using the same three-trial method, all board and game pairs improved. Two headle
 | Live game window | 11,642,530 | 12,707,592 | +9.1% |
 
 The full Release run passed all 392 cases. The 16 replay digests and the complete native AccuracyCoin 146/147 transcript and result page again matched the published baseline.
+
+## Audio and video reader publication experiment
+
+In the 72 million-transition WAV profile, the worker used 5.92 CPU seconds in 5.97 wall seconds. The monitor slow-path attribution remains unreliable. About 4.95% of selected stacks include the scan checking each video reader's locked `Closed` property, followed by a second lock acquisition to publish the record. Use the reader's existing locked publication to check closure once and let the publisher remove rejected readers while preserving registration order. Disposed readers keep their unread records and their existing end metadata. Trace publication continues to hold one lock across all records for a settled edge. Compare live game and WAV throughput, with observer-free headless as a control.
+
+Three interleaved 72 million-transition desktop trials moved the game median from 13,363,771 to 13,069,035 transitions/s and WAV from 10,701,054 to 11,128,038. Each had one pair opposite to the direction of its median. The 96 million-transition headless control changed from 16,224,186 to 16,332,084. Standard and replay tests passed. Reverted the change because the intended desktop improvement was inconsistent.
+
+## Single-record trace publication experiment
+
+The active two-lane analyzer profile achieved 6.96 million transitions/s with 5.08 worker CPU seconds in 5.19 wall seconds. Trace publishing appears on 18.14% of selected stacks. Managed monitor attribution is still unreliable. If only one trace record changed, try the existing scalar publication instead of preparing a span for the batch overload. Both overloads already hold the same lock and enforce the same overflow policy. Keep simultaneous multi-lane changes in one locked batch and compare the active analyzer and headless control in interleaved trials.
+
+Three interleaved analyzer pairs at approximately 48 million transitions each all favored the existing batch publication. Its median was 8,413,783 transitions/s versus 7,979,969 for the candidate (−5.2%). The headless control changed from 16,327,084 to 16,442,082 and had a low outlier. Standard and replay tests passed. Reverted single-record publication.
+
+## Combined Release results
+
+The final executable source is `d5a4f2b`. The same host, authored NROM, Release JIT configuration and 2.2 million-transition warmup from the original report were used. Each row represents three fresh processes targeting 24 million measured transitions. Desktop and runner rates use the actual measured transition count, including polling overshoot.
+
+| Scenario | Median transitions/s | Observed range | Managed B/transition |
+| --- | ---: | ---: | ---: |
+| Bare motherboard | 19,296,271 | 18,715,470–19,672,238 | <0.01 |
+| Headless machine | 16,873,157 | 16,766,890–16,986,829 | 0.02 |
+| Headless video | 15,875,607 | 15,518,727–16,040,027 | 4.67 |
+| Headless audio and video | 15,844,778 | 15,503,454–16,034,745 | 4.70 |
+| Headless runner | 14,946,834 | 14,874,690–16,476,807 | <0.01 |
+| Game window | 11,639,090 | 11,484,737–12,218,037 | 5.18 |
+| Game window with WAV | 8,572,987 | 7,597,784–10,898,473 | 5.34 |
+| Game window and workbench | 8,879,404 | 8,815,772–9,110,909 | 7.05 |
+| Active analyzer | 8,131,227 | 7,920,283–8,328,429 | 7.72 |
+
+Observer-free headless execution retained zero collections and achieved 87% of the board-only rate. The longer controls on the same executable reached 13.36 million transitions/s in the game window and 10.70 million with WAV over approximately 72 million transitions. The 48 million-transition analyzer control reached 8.41 million/s. These controls show the variation across measurement windows. The active analyzer deliberately captures a clock lane that changes every master transition and reports its bounded capture and presentation drops.
+
+The separate 120 million-transition headless profile measured 7.23 worker CPU seconds in 7.29 wall seconds. The board was 66.23% inclusive, `AdvanceOneEdge` was 31.40% exclusive including inlined work, and PPU memory settling was 11.32% exclusive. Per-edge catalog acquisition was absent. The direct timing gap between the board and headless medians is about 7.5 ns per transition. Registered readers and instrument data add their own measured overhead. [Original environment and methodology](README.md#host-and-workload)
+
+The 144 million-transition bare-board profile sustained 18.72 million transitions/s, with 7.64 worker CPU seconds in 7.69 wall seconds. PPU memory settling was the largest named subroutine at 18.28% exclusive. This path still services transparent address sampling and SRAM write closure at sub-dot boundaries. The headless wrapper still admits queued inputs and records the last completed clock and raster. The final profiles and the reverted trials do not identify a further isolated change with a demonstrated gain. Future comparisons should use `d5a4f2b` for the optimized local source and retain `54fcb02` for published behavioral replay.
+
+```powershell
+$build = 'artifacts/post-d44/reproduction'
+dotnet build docs/Performance/Desktop/Desktop.csproj -c Release --artifacts-path $build
+& docs/Performance/Run-Benchmarks.ps1 -Repeats 3 -Edges 24000000 `
+    -Scenarios @('board','machine','video','av','runner','game','wav','workbench','analyzer') `
+    -BuildPath $build -Output artifacts/post-d44/reproduction-matrix.csv
+python docs/Performance/Summarize-Benchmarks.py artifacts/post-d44/reproduction-matrix.csv
+& docs/Performance/Run-ManagedTrace.ps1 -Scenario machine -Edges 120000000 `
+    -BuildPath $build -OutputDirectory artifacts/post-d44/reproduction-profile
+& docs/Performance/Run-ManagedTrace.ps1 -Scenario board -Edges 144000000 `
+    -BuildPath $build -OutputDirectory artifacts/post-d44/reproduction-profile
+```

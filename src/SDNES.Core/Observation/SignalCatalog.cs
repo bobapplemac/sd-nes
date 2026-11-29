@@ -6,6 +6,8 @@ internal static class SignalCatalog
 {
     private readonly record struct SignalSource(SignalDescription Description, Func<Motherboard, SignalReading> Read);
 
+    private static readonly SignalSource[] SpriteSources = SpriteOutputSignals().ToArray();
+
     private static readonly SignalSource[] BoardCpuAndPpuSources =
     [
         Wire("Board.MasterClock", board => board.Oscillator.Clock),
@@ -96,7 +98,7 @@ internal static class SignalCatalog
         Counter("Rp2C02G.SpriteFetchSlot", 3, board => (uint)board.Ppu.SpriteFetchSlot),
         Counter("Rp2C02G.SpriteFetchY", 8, board => board.Ppu.SpriteFetchY),
         Counter("Rp2C02G.SpriteFetchTile", 8, board => board.Ppu.SpriteFetchTile),
-        .. SpriteOutputSignals(),
+        .. SpriteSources,
         Counter("Rp2C02G.v", 15, board => board.Ppu.CurrentVramAddress),
         Counter("Rp2C02G.t", 15, board => board.Ppu.TemporaryVramAddress),
         Counter("Rp2C02G.FineX", 3, board => board.Ppu.FineX),
@@ -221,6 +223,7 @@ internal static class SignalCatalog
     ];
 
     private static readonly SignalSource[] Sources = [.. BoardCpuAndPpuSources, .. ApuSources];
+    private static readonly int FirstSpriteSource = Array.IndexOf(BoardCpuAndPpuSources, SpriteSources[0]);
 
     private static readonly Dictionary<string, int> Indices = Sources
         .Select((source, index) => (source.Description.Id, index))
@@ -237,10 +240,23 @@ internal static class SignalCatalog
         return index;
     }
 
-    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target, bool sampleApuSignals = true)
+    public static void SampleSettledSignals(Motherboard board, Span<SignalReading> target,
+        bool sampleApuSignals = true, bool sampleSpriteSignals = true)
     {
         int signalCount = sampleApuSignals ? Sources.Length : BoardCpuAndPpuSources.Length;
-        for (int index = 0; index < signalCount; index++)
+        if (sampleSpriteSignals)
+        {
+            SampleRange(board, target, 0, signalCount);
+            return;
+        }
+
+        SampleRange(board, target, 0, FirstSpriteSource);
+        SampleRange(board, target, FirstSpriteSource + SpriteSources.Length, signalCount);
+    }
+
+    private static void SampleRange(Motherboard board, Span<SignalReading> target, int first, int endExclusive)
+    {
+        for (int index = first; index < endExclusive; index++)
             target[index] = Sources[index].Read(board);
     }
 

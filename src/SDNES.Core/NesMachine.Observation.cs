@@ -14,6 +14,7 @@ public sealed partial class NesMachine
     private readonly ulong?[] signalAcquiredAtEdge = new ulong?[SignalCatalog.Descriptions.Count];
     private ulong? checkpointEdge;
     private ulong? checkpointApuCpuCycle;
+    private bool spriteCheckpointNeedsRefresh;
     private readonly List<TraceCapture> traces = [];
     private readonly List<ObservationReader<VideoEvent>> videoReaders = [];
     private readonly List<ObservationReader<AudioEvent>> audioReaders = [];
@@ -140,6 +141,7 @@ public sealed partial class NesMachine
         settledAudioLevels = motherboard!.Cpu.Apu.ChannelLevels;
         checkpointEdge = null;
         checkpointApuCpuCycle = null;
+        spriteCheckpointNeedsRefresh = true;
         Array.Clear(signalAcquiredAtEdge);
         CheckpointSignalsBeforeFaultRisk(motherboard);
     }
@@ -217,6 +219,10 @@ public sealed partial class NesMachine
 
     private void CheckpointSignalsBeforeFaultRisk(Motherboard board)
     {
+        // Sprite fetches and shifts run on dots. CPU boundaries can assert PPU reset and clear activation.
+        if (board.Ppu.DotBoundary || board.Cpu.CpuCycleBoundary)
+            spriteCheckpointNeedsRefresh = true;
+
         // CPU-cycle closure covers CPU reads, CPU-port/WRAM writes, and reset pin changes.
         bool nextCpuBoundary = board.Cpu.CpuCyclePhase == Rp2A03G.MasterTransitionsPerCpuCycle - 1;
         // Reset releases on the CPU divider, which is also aligned to the eight-edge PPU divider.
@@ -229,8 +235,10 @@ public sealed partial class NesMachine
 
         // RP2A03G register access, channel clocks, DMC completion and reset change APU state only at CPU closure.
         ulong cpuCycle = settledClock.Edge / Rp2A03G.MasterTransitionsPerCpuCycle;
-        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint, sampleApuSignals: checkpointApuCpuCycle != cpuCycle);
+        SignalCatalog.SampleSettledSignals(board, faultSignalCheckpoint,
+            sampleApuSignals: checkpointApuCpuCycle != cpuCycle, sampleSpriteSignals: spriteCheckpointNeedsRefresh);
         checkpointApuCpuCycle = cpuCycle;
+        spriteCheckpointNeedsRefresh = false;
         checkpointEdge = settledClock.Edge;
     }
 

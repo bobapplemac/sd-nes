@@ -215,3 +215,24 @@ For reproduction, power on the fixture and step 28,589,440 transitions. Hold con
 | `42cd4034fe2439d6128969334a0b0f9a132a7243` | Reuse APU readings within a CPU cycle for fault checkpoints |
 
 The implementation retains the ability to inspect the complete successful boundary after an undefined sample. Further reductions in checkpoint frequency would need to cover faults after bus resolution and partial chip state changes. Reusing other chip groups across transitions would need their own timing proof. The experiments give no basis for changing the runner or reader lock architecture, or for changing functional DAC sampling. Keep the current Release JIT configuration. [Source review paths](../Planning/OwnerReview.md#demand-based-observation-review)
+
+## Package 5 sprite-output checkpoints
+
+The [fault contract audit](FaultCheckpointReview.md) records the purpose of the full preceding-edge checkpoint and a proposal for owner review. This package preserves the current contract by retaining the 48 sprite-output readings between PPU dot and CPU reset boundaries. The directed sprite trace checks a newly shifted byte and its retention across all seven following sub-dot transitions. The four-alignment U2 fault fixture continues to compare every post-fault lane against an independent direct reading.
+
+Three interleaved 12 million-transition trials per workload improved headless median from 1,979,656 to 2,698,999 transitions/s (+36.3%) and graphical WAV from 1,820,097 to 2,243,062 (+23.2%). Each measured pair favored the candidate. All 367 standard Release cases and all 16 published replay digests matched before the full qualification.
+
+The full 392-case Release qualification then passed with zero skips. The standard matrix used three successful 4.8 million-transition trials in each scenario. Idle headless execution remained at 0.02 managed B/transition with zero collections. WAV used 5.33 B/transition and recorded six to seven collections of each generation. The board source was unchanged in this package.
+
+| Scenario | Package 5 transitions/s | Native speed |
+|---|---:|---:|
+| Bare motherboard | 12,570,595 | 29.26% |
+| Motherboard + full catalog | 859,229 | 2.00% |
+| Headless machine | 2,738,808 | 6.38% |
+| Headless video | 2,760,040 | 6.43% |
+| Headless A/V | 2,629,392 | 6.12% |
+| Headless runner | 2,844,907 | 6.62% |
+| Graphical game | 2,461,498 | 5.73% |
+| Graphical WAV | 2,033,126 | 4.73% |
+| Workbench | 2,429,833 | 5.66% |
+| Active analyzer | 2,214,545 | 5.16% |

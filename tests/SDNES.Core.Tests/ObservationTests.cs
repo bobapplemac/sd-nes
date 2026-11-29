@@ -525,6 +525,17 @@ public sealed class ObservationTests
         Assert.AreEqual(0x80U, outputChanges.Records.Single(record => record.SignalId == patternHigh
             && record.Edge == spritePixel.Edge).Reading.Value);
 
+        // The new pattern bytes remain visible through every sub-dot transition after the shift.
+        for (int transition = 1; transition < 8; transition++)
+        {
+            machine.StepEdges(1);
+            MachineSnapshot heldOutput = machine.GetSnapshot(patternLow, patternHigh);
+            Assert.AreEqual(spritePixel.Edge + (ulong)transition, heldOutput.State.Edge);
+            Assert.AreEqual((4, 7), (heldOutput.State.Scanline, heldOutput.State.Dot));
+            Assert.AreEqual(new SignalReading(0, 0, 0xFF, 0), heldOutput.Signals[patternLow]);
+            Assert.AreEqual(new SignalReading(0x80, 0, 0xFF, 0), heldOutput.Signals[patternHigh]);
+        }
+
         void AdvanceTo(int scanline, int dot)
         {
             MachineState raster = machine.GetState();

@@ -41,3 +41,17 @@ Three interleaved trials used the same workloads and transition counts as the bu
 | Live game window | 12,362,594 | 12,742,664 | +3.1% |
 
 All 392 Release cases passed, and all 16 successful replay digests match the published reference. The native result page and transition transcript again match the published 146/147 run exactly.
+
+## Fault handler placement experiment
+
+`AdvanceOneEdge` accounted for 31.02% of exclusive headless samples after bus reuse. Tier 1 disassembly after the CPU pin change shows one inlined empty-input-queue check, board advancement, scalar clock capture and settled publication. The normal path also saves five registers and reserves 112 stack bytes while the cold catch block constructs and publishes the fault. Test extracting fault reporting to its own named method while keeping the exact catch boundary, earlier settled state and stream close order. Compare disassembly and paired headless timings. Keep the change only if the code stays straightforward and the gain is repeatable.
+
+The extraction reduced the frame to three saved registers and 48 stack bytes. The 367 standard tests and all 16 replay digests passed. Four interleaved 96 million-transition trials found a headless median of 14,755,647 transitions/s for the original and 14,634,627 for the extraction. The ranges overlapped and two of four pairs favored each build. Reverted the candidate. The size of the generated frame alone did not predict throughput.
+
+## DAC publication after CPU cycle closure
+
+Revisit the [earlier DAC experiment](DemandBasedObservation.md#dac-publication-experiment) now that checkpoints and idle reader scans are gone. The RP2A03G changes channel levels through register writes, APU clocks and reset at CPU cycle closure. DMC fetch delivery also occurs there. Seed the first sample at session start as before, and inspect DAC changes on each completed CPU boundary after video publication. Traces still read the authoritative hardware when requested. Reader attachment and recording closure still use the exact settled edge even at sub-cycle boundaries. Compare observer-free headless, live game and WAV runs.
+
+Four interleaved trials at 96 million transitions each improved the headless median from 14,864,550 to 15,317,207 transitions/s (+3.0%). Each headless pair improved. At roughly 48 million transitions, the game median was 12,602,320 before and 12,703,323 after. The WAV median was 10,793,720 before and 10,579,285 after. Two longer 96 million-transition WAV pairs split, with one improving 7.7% and one slowing 2.7%. The desktop results do not establish an effect.
+
+The directed test checks the settled DAC transition on a CPU boundary and attachment and closure at distinct sub-cycle edges. All 392 Release cases passed. All 16 replay digests still match, including the exact WAV bytes in all four alignments. This alters the audio publisher and uses the same hardware as the CPU strobe qualification.

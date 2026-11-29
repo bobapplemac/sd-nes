@@ -228,6 +228,10 @@ public sealed partial class NesMachine
                 board.Ppu.Scanline, board.Ppu.Dot, pixel.X, pixel.Y, pixel.Color, pixel.Emphasis));
         }
 
+        // Register writes, DMC fetches, channel clocks and reset change the DACs at CPU closure.
+        if (!board.Cpu.CpuCycleBoundary)
+            return;
+
         AudioLevels channelLevels = board.Cpu.Apu.ChannelLevels;
         if (settledAudioLevels != channelLevels)
         {

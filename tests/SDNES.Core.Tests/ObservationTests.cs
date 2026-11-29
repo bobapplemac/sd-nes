@@ -1114,7 +1114,17 @@ public sealed class ObservationTests
         Assert.AreEqual(0UL, audioBatch.Records[0].Edge);
         Assert.AreEqual((byte)15, audioBatch.Records[0].Triangle);
         Assert.AreEqual((byte)0x37, audioBatch.Records[1].Dmc);
+        Assert.AreEqual(0UL, audioBatch.Records[1].Edge % 24);
         Assert.AreEqual(0UL, audio.ReadAvailable().DroppedCount);
+
+        using ObservationReader<AudioEvent> lateAudio = machine.OpenAudioReader(8);
+        machine.StepEdges(3);
+        machine.CloseAudioReader(lateAudio);
+        ObservationBatch<AudioEvent> lateAudioBatch = lateAudio.ReadAvailable();
+        Assert.AreEqual(472UL, lateAudioBatch.Records.Single().Edge);
+        Assert.AreEqual((byte)0x37, lateAudioBatch.Records[0].Dmc);
+        Assert.AreEqual(475UL, lateAudioBatch.FinalEdge);
+
         ObservationBatch<AudioEvent> retiredAudio = closedAudio.ReadAvailable();
         Assert.IsTrue(retiredAudio.Closed);
         Assert.AreEqual(0UL, retiredAudio.Records.Single().Edge);

@@ -81,8 +81,8 @@ public sealed partial class NesMachine
         {
             MemoryRegion.Wram => (Mb8416A.Capacity, board.Wram.ReadPhysicalByte),
             MemoryRegion.Ciram => (Mb8416A.Capacity, board.Ciram.ReadPhysicalByte),
-            MemoryRegion.PrgRom => (insertedCartridge!.PrgRom.Length, board.Cartridge!.PrgRom.ReadPhysicalByte),
-            MemoryRegion.ChrRom => (NromCartridge.ChrRomSize, board.Cartridge!.ChrRom.ReadPhysicalByte),
+            MemoryRegion.PrgRom => (insertedCartridge!.PrgRom.Length, insertedCartridge.ReadPrg),
+            MemoryRegion.ChrRom => (insertedCartridge!.ChrRom.Length, insertedCartridge.ReadChr),
             MemoryRegion.PrimaryOam => (256, board.Ppu.ReadPhysicalOam),
             MemoryRegion.SecondaryOam => (32, board.Ppu.ReadPhysicalSecondaryOam),
             MemoryRegion.Palette => (32, board.Ppu.ReadPhysicalPalette),
@@ -166,10 +166,12 @@ public sealed partial class NesMachine
             reader.CloseAtEdge(settledClock.Edge);
     });
 
-    private void BeginObservationSession(NromCartridge cartridge)
+    private void BeginObservationSession(CartridgeImage cartridge)
     {
+        var nrom = cartridge as NromCartridge;
         referenceConfiguration = new ReferenceConfiguration("NTSC NES-001", "NES-CPU-07",
-            "RP2A03G", "RP2C02G-0", ppuStartupOffset, cartridge.Variant, cartridge.Mirroring);
+            "RP2A03G", "RP2C02G-0", ppuStartupOffset, nrom?.Variant, nrom?.Mirroring)
+        { MappedCartridge = nrom is null ? cartridge.BoardName : null };
         frameNumber = 0;
         elapsedPpuDots = 0;
         generatedVideoFrames = 0;

@@ -24,7 +24,10 @@ public readonly record struct SignalReading(uint Value, uint DrivenMask, uint Kn
 
 public sealed record ReferenceConfiguration(
     string Console, string Motherboard, string Cpu, string Ppu,
-    int PpuStartupOffset, NromVariant Cartridge, NametableMirroring Mirroring);
+    int PpuStartupOffset, NromVariant? Cartridge, NametableMirroring? Mirroring)
+{
+    public string? MappedCartridge { get; init; }
+}
 
 public sealed record MachineSnapshot(
     MachineState State,

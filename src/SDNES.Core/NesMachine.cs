@@ -11,7 +11,7 @@ public sealed partial class NesMachine : IDisposable
     private readonly int ppuStartupOffset;
     private readonly PriorityQueue<ScheduledInput, (ulong TargetEdge, ulong AdmissionOrder)> pendingInputs = new();
     private readonly List<ScheduledInput> inputSchedule = [];
-    private NromCartridge? insertedCartridge;
+    private CartridgeImage? insertedCartridge;
     private Motherboard? motherboard;
     private Guid sessionId;
     private MachinePowerState powerState = MachinePowerState.Off;
@@ -34,7 +34,7 @@ public sealed partial class NesMachine : IDisposable
         this.ppuStartupOffset = ppuStartupOffset;
     }
 
-    public void InsertCartridge(NromCartridge cartridge) => AdmitControl(() =>
+    public void InsertCartridge(CartridgeImage cartridge) => AdmitControl(() =>
     {
         ArgumentNullException.ThrowIfNull(cartridge);
         RequirePowerState(MachinePowerState.Off);
@@ -51,7 +51,7 @@ public sealed partial class NesMachine : IDisposable
     {
         RequirePowerState(MachinePowerState.Off);
         if (insertedCartridge is null)
-            throw new InvalidOperationException("Insert an NROM cartridge before powering on.");
+            throw new InvalidOperationException("Insert a cartridge before powering on.");
 
         motherboard = new Motherboard(insertedCartridge, ppuStartupOffset: ppuStartupOffset);
         activeExecutionTicks = 0;

@@ -25,3 +25,19 @@ Three interleaved Release trials per scenario used 96 million measured board and
 | Live game window | 11,449,943 | 11,942,527 | +4.3% |
 
 The board still invokes each settle operation at the original boundary. A directed test changes low dominance with the drivers held and verifies the known and conflict masks. Existing tests exercise the old resolved sample before settling a changed driver, per-bit retention, undefined sources, and closing SRAM writes. The full Release suite passed all 392 cases, all 16 successful replay digests match the published reference, and the native AccuracyCoin transcript and entire 146/147 result page have the same SHA-256 as the published run.
+
+## CPU pin publication experiment
+
+After bus resolution reuse, the bare-board CPU profile attributes 6.09% exclusively to RP2A03G pin publication, 2.47% to shared data resolution, and 16.32% to PPU memory settling. The PPU path handles both raster and CPU-port strobes, including held ALE and asynchronous write closure. This experiment instead targets the CPU's three existing output strobes.
+
+The newly created wires already carry the cold-reset CPU pin levels. The RP2A03G can next change its address, R/W, bus owner, and controller outputs at phase 0, raise M2 at phase 9, and begin driving write data at phase 12. Sampling NMI at phase 17 only updates the interrupt input latch. The board retains its explicit re-drive when the shared reset changes, after the natural strobe has settled. Test a chip-owned guard around ordinary pin publication while retaining both motherboard settle passes and all master-clock sampling. The WRAM test will check the data drive through the whole write cycle, including held output phases.
+
+Three interleaved trials used the same workloads and transition counts as the bus comparison. Each board and headless trial improved. The desktop median increased, with one of three pairs slower. The simulated CPU always uses the same address, ownership and data strobe schedule regardless of attached observations.
+
+| Scenario | Shared bus transitions/s | CPU strobes transitions/s | Change |
+| --- | ---: | ---: | ---: |
+| Bare motherboard | 17,027,991 | 18,168,718 | +6.7% |
+| Headless machine | 13,790,698 | 14,670,180 | +6.4% |
+| Live game window | 12,362,594 | 12,742,664 | +3.1% |
+
+All 392 Release cases passed, and all 16 successful replay digests match the published reference. The native result page and transition transcript again match the published 146/147 run exactly.

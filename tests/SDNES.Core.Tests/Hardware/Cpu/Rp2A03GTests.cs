@@ -46,16 +46,19 @@ public sealed class Rp2A03GTests
             if (board.CpuAddress.Value != 0x0010 || board.CpuRead.Value)
                 continue;
 
-            if (board.Cpu.CpuCyclePhase == 9)
+            int phase = board.Cpu.CpuCyclePhase;
+            Assert.AreEqual(phase >= 9, board.M2.Value, $"M2 at phase {phase}");
+            Assert.AreEqual(phase >= 12 ? byte.MaxValue : (byte)0, board.CpuData.DrivenMask, $"Drive at phase {phase}");
+            if (phase > 12)
+                Assert.AreEqual(publishedWriteBytes[^1], board.CpuData.Value, $"Held write byte at phase {phase}");
+
+            if (phase == 9)
             {
                 risingWriteWindows++;
-                Assert.IsTrue(board.M2.Value);
-                Assert.AreEqual((byte)0, board.CpuData.DrivenMask);
             }
-            else if (board.Cpu.CpuCyclePhase == 12)
+            else if (phase == 12)
             {
                 publishedWriteBytes.Add(board.CpuData.Value);
-                Assert.AreEqual(byte.MaxValue, board.CpuData.DrivenMask);
             }
         }
 

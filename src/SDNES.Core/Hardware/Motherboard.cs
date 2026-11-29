@@ -103,7 +103,7 @@ internal sealed class Motherboard
         if (Cpu.ExternalTransferCompleted)
             CpuData.RetainCompletedTransfer(selectedController?.DrivenValue ?? 0, selectedController?.KnownMask ?? 0);
 
-        Cpu.DriveCpuBusPins();
+        Cpu.DriveCpuBusPinsForCurrentPhase();
         // /CS can start a PPU register access at the same timestamp as a raster dot.
         SettleCpuMemoryPins();
         Ppu.AdvanceDot();

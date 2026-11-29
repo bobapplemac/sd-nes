@@ -258,10 +258,22 @@ public sealed class NesMachineTests
         Motherboard board = ReadFixtureBoard(machine);
         MachineState settled = machine.StepEdges(1);
         while (settled.Edge < 1_000 && (!board.PpuAle.Value || !board.PpuReadN.Value || board.Ppu.DotPhase != 0
-            || board.Cpu.CpuCyclePhase == 23))
+            || board.Cpu.CpuCyclePhase >= 22))
             settled = machine.StepEdges(1);
         Assert.IsTrue(settled.Edge < 1_000);
         Assert.AreEqual((byte)0x37, board.Cpu.Apu.Dmc.DigitalLevel);
+
+        ushort heldAddress = board.PpuMemoryAddress.Value;
+        HardwareFaultSample heldAddressData = board.PpuAddressData.ReadFaultSample();
+        MachineState nextSubDot = machine.StepEdges(1);
+        Assert.AreEqual(settled.Edge + 1, nextSubDot.Edge);
+        Assert.IsFalse(board.Ppu.DotBoundary);
+        Assert.IsFalse(board.Cpu.CpuCycleBoundary);
+        Assert.IsTrue(board.PpuAle.Value);
+        Assert.AreEqual(heldAddress, board.PpuMemoryAddress.Value);
+        Assert.AreEqual(heldAddressData, board.PpuAddressData.ReadFaultSample());
+
+        settled = nextSubDot;
         DataBusDriver unknownDrive = board.PpuAddressData.ConnectDriver();
         unknownDrive.DriveWithKnownMask(0, byte.MaxValue, 0);
 

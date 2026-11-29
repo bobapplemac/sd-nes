@@ -55,3 +55,19 @@ Revisit the [earlier DAC experiment](DemandBasedObservation.md#dac-publication-e
 Four interleaved trials at 96 million transitions each improved the headless median from 14,864,550 to 15,317,207 transitions/s (+3.0%). Each headless pair improved. At roughly 48 million transitions, the game median was 12,602,320 before and 12,703,323 after. The WAV median was 10,793,720 before and 10,579,285 after. Two longer 96 million-transition WAV pairs split, with one improving 7.7% and one slowing 2.7%. The desktop results do not establish an effect.
 
 The directed test checks the settled DAC transition on a CPU boundary and attachment and closure at distinct sub-cycle edges. All 392 Release cases passed. All 16 replay digests still match, including the exact WAV bytes in all four alignments. This alters the audio publisher and uses the same hardware as the CPU strobe qualification.
+
+## PPU memory pin publication experiment
+
+The bare-board profile after the CPU pin change assigns 5.32% exclusive to driving the PPU memory port and 16.21% to settling the connected memory circuit. Try holding the PPU's output pins between its raster dot and the CPU cycle closing edge. The RP2C02G computes its memory phase, address and strobes at the raster dot. Closing a selected CPU-port read can also restart the rendering PPUDATA strobe. Motherboard U3 deasserts the select at CPU phase 0, which may be between dots. The existing reset handling still drives idle outputs at the same place.
+
+The motherboard must still resolve the shared AD bus, evaluate SRAM strobes and let the transparent U2 latch sample on each master transition. Exercise a valid held address and then inject an undefined drive on a following sub-dot edge, with neither device clocking, to verify both the held pins and the original fault boundary in all four alignments.
+
+Using the same three-trial method, all board and game pairs improved. Two headless pairs improved. The host reported a wider throughput range in this run than in the prior CPU strobe comparison.
+
+| Scenario | DAC boundary transitions/s | PPU strobes transitions/s | Change |
+| --- | ---: | ---: | ---: |
+| Bare motherboard | 16,216,446 | 17,202,250 | +6.1% |
+| Headless machine | 13,994,287 | 14,850,103 | +6.1% |
+| Live game window | 11,642,530 | 12,707,592 | +9.1% |
+
+The full Release run passed all 392 cases. The 16 replay digests and the complete native AccuracyCoin 146/147 transcript and result page again matched the published baseline.

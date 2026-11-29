@@ -152,6 +152,8 @@ The owner approved D44. Review the separate reported sample, acquired settled ev
 
 For the retained hardware-path changes, trace one connected driver from [bus connection through per-bit resolution](../../src/SDNES.Core/Hardware/DataBus8.cs), then follow the internal controller address and external DMA address in [CPU pin publication](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.cs). The directed tests cover attaching a driver without changing the last resolved sample and observing both controller selects together. The native AccuracyCoin result page remained identical to the published baseline.
 
+For the subsequent timing-preserving changes, trace the held CPU pins through phases 0, 9 and 12 and through shared reset. Follow a PPU address from its dot strobe through a transparent U2 sample between dots, then through a forced undefined AD drive at that boundary. The [post-D44 report](../Performance/PostD44Performance.md) records the per-package test results, timings, and reverted candidates. Review CPU and PPU source under the existing component-level VAL-012 entries.
+
 ## G0 readiness assessment
 
 **Provisionally authorized on 2026-11-27** on the owner's behalf under the recorded temporary delegation. This is a specification readiness decision. Implementation and release gates still require verification, and major hardware components require final owner source acceptance.

@@ -109,7 +109,9 @@ internal sealed class Motherboard
         Ppu.AdvanceDot();
         if (Ppu.DriveLiveSpriteStatusBits())
             ResolveCpuDataPins();
-        Ppu.DriveMemoryPins();
+        // A CPU /CS release can restart the PPUDATA read strobe between raster dots.
+        if (Ppu.DotBoundary || Cpu.CpuCycleBoundary)
+            Ppu.DriveMemoryPins();
         SettlePpuMemoryPins();
 
         if (Cpu.CpuCycleBoundary)

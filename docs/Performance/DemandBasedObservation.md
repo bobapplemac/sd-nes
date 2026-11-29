@@ -191,3 +191,27 @@ The full 4.8 million-transition matrix contains three successful fresh-process t
 Compared with the published matrix, the cumulative medians were 3.93× for headless stepping, 3.09× for graphical gameplay, 3.06× for graphical WAV, and 3.30× for the active logic analyzer. Headless trials still had zero collections. The WAV trials had seven collections of each generation. The uncapped simulation worker used approximately one logical processor.
 
 In the final headless profile, bulk catalog acquisition accounted for 71.35% inclusive and 66.81% exclusive. The motherboard step accounted for 16.45% inclusive and 4.91% exclusive. The worker used 7.53 CPU seconds in 7.57 wall seconds during 16 million measured transitions. The core checkpoint remains the largest cost. Extending cross-edge reuse to CPU or PPU readings would require tracking additional timing conditions such as the PPU CPU port, reset and in-flight bus changes.
+
+## DAC publication experiment
+
+From package 4 (`42cd403`), test sampling DAC changes only after CPU-cycle closure. The package 4 audit established that writes, channel clocks, DMC completion, and reset can change DAC levels at those boundaries. Reader attachment still receives the current initial level, and video still publishes before audio on coincident boundaries. The candidate also moves closed audio-reader cleanup to those same boundaries. It leaves the public record timestamps and recording stop edge intact. Compare observer-free headless and graphical WAV execution to measure how much work the candidate removes.
+
+Across three interleaved 12 million-transition trials per workload, headless medians were 1,874,068 with per-edge sampling and 1,831,457 with CPU-boundary sampling. WAV medians were 1,983,434 and 1,863,704 respectively. The candidate was reverted. The lower cost of retained APU fault checkpoints in package 4 does not depend on a change to functional audio delivery.
+
+## Native AccuracyCoin menu run
+
+The pinned ROM at `fa5e13463e497626cc3c460662f9d56a08d75603` reported **146/147** with zero skipped on both the published motherboard and package 4. The two direct motherboard replays used the same default startup alignment and stepped every transition. They matched every recorded CPU, raster and tally checkpoint. The transcript SHA-256 was `164151CC56D17C754904D1EA60534C138A4A22573EE56553B1E2ACED21CDF952` for each run. The result was first observed at edge 2,960,059,440 and remained stable 20 million transitions later. The run used the ROM's own menu and tally. This is separate from the 12 pinned automated qualification cases, all of which passed.
+
+For reproduction, power on the fixture and step 28,589,440 transitions. Hold controller 1 Start from the next edge for 1,470,000 transitions, then release it. Continue executing and inspect the fixture's physical WRAM at `$0035`, `$0037`, `$0038`, `$003F` and `$0700`. These hold the running flag, result count, pass count, skipped count and result-screen NMI entry respectively. Around edge 470 million the busy flag and tally temporarily clear inside the run. Continue until the ROM produces a stable positive tally and installs the result-screen NMI jump. [Pinned menu and tally code](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L836-L1150)
+
+## Owner review
+
+| Revision | Change |
+|---|---|
+| `54fcb02655010b2f675c7319f50f0c0eb76c06df` | Published reference and pre-optimization baseline |
+| `9be02c11aa7c4521661fd0c7936927a238897685` | Demand-based settled signal acquisition and runtime trace registration |
+| `5730625ebb330d093787d0099a25532bc5c171aa` | Demand-based immutable machine state materialization |
+| `37e6ec1ff1e57b5ce9d011978711d111e2928a84` | Compact immutable catalog entries |
+| `42cd4034fe2439d6128969334a0b0f9a132a7243` | Reuse APU readings within a CPU cycle for fault checkpoints |
+
+The implementation retains the ability to inspect the complete successful boundary after an undefined sample. Further reductions in checkpoint frequency would need to cover faults after bus resolution and partial chip state changes. Reusing other chip groups across transitions would need their own timing proof. The experiments give no basis for changing the runner or reader lock architecture, or for changing functional DAC sampling. Keep the current Release JIT configuration. [Source review paths](../Planning/OwnerReview.md#demand-based-observation-review)

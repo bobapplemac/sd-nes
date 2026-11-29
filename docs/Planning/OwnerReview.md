@@ -142,6 +142,10 @@ The [G0 assessment](#g0-readiness-assessment) records provisional authorization 
 | 65 | I16/I17/I20 paced validation under concurrent load | In the [paced test helper](../../tests/SDNES.Core.Tests/PacedExecutionTest.cs), follow the wait for a settled edge through asynchronous refresh intervals. The existing replay and observer assertions still compare the same settled hardware data and use the same five-second wait budget. | All 263 standard Release tests passed. Debug passed 264 tests including the complete pinned CPU vector run in the same test host. The change is confined to test polling. |
 | 66 | I03/I17 CPU decoder observation | Follow `Board.CpuBusValid` from the [RP2A03G output method](../../src/SDNES.Core/Hardware/Cpu/Rp2A03G.cs) to [U3](../../src/SDNES.Core/Hardware/CpuAddressDecoder.cs). In the [directed trace](../../tests/SDNES.Core.Tests/ObservationTests.cs), compare it with undriven M2 during reset, driven-low M2 after release, and the subsequent WRAM selection. | All 279 standard Release cases passed. The new observation reads the existing shared signal. |
 
+### Demand-based observation review
+
+Review a live capture replacement from the [machine admission boundary](../../src/SDNES.Core/NesMachine.Observation.cs) through its initial records and the [trace trigger](../../src/SDNES.Core/Observation/TraceCapture.cs). Follow a held PPU address fault through the last successful signal checkpoint and [immutable state materialization](../../src/SDNES.Core/NesMachine.cs). The [cumulative performance report](../Performance/DemandBasedObservation.md) records the implementation revisions, equivalence checks, profiler limits, and throughput tradeoffs. Component-level VAL-012 remains open.
+
 ## G0 readiness assessment
 
 **Provisionally authorized on 2026-11-27** on the owner's behalf under the recorded temporary delegation. This is a specification readiness decision. Implementation and release gates still require verification, and major hardware components require final owner source acceptance.

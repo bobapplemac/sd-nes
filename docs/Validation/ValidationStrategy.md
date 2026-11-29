@@ -70,6 +70,8 @@ G0 approves sufficiently complete specifications and concrete validation plans. 
 
 On 2026-11-28 the owner approved D31–D33 and D35–D43 for integration and accepted D34 as an intentional current limitation. For D43, keep the primary-byte assumption and its two prior pre-render failures in the experimental record below. The integrated tests now assert the selected-secondary Y convention for both pre-render parities, including the external pattern addresses and resulting pixels. They verify the adopted digital model. Independent evidence for that exact pre-render transition remains unavailable. Final component-level VAL-012 acceptance remains open.
 
+The native AccuracyCoin menu reported 146/147 on both the published motherboard and the optimized revision. The sole failing case is **Address $2004 behavior**, reproduced in isolation at all four startup alignments. Its OAMADDR low-bit clear is a separate correctness investigation. [Observed readback and follow-up qualification](AccuracyCoinOamData.md)
+
 The owner may approve an experimental or incomplete release. Document affected requirements, known mismatches, unverified behavior, and the resulting limits of the release claim. Preserve tests as the basis for later derivatives. A failed comparison triggers investigation of both reference and implementation.
 
 ### Combined timing experiment

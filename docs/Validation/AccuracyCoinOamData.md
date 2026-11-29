@@ -40,3 +40,35 @@ The default-alignment native menu run finished at **147/147 with zero skips**. A
 | --- | --- | --- |
 | 256-byte result page | `F10A77770479106BF2463DA9FA87B330A5E456AC23EEC639E1553046B45CC0CC` | `124274EFA1417246FE56520954158B0E833417009E37B6793E43EBE2890F0846` |
 | Native menu checkpoint transcript | `8F2531F73F29249ADABE8AB448DC15120FE04F50DA558ECB7195C3121EE162A3` | `AAA8F87D94068FF0A7198916E91711979F3996D3741FFA44B8236ED492BE7937` |
+
+## Reproduce the complete result through the CLI
+
+Use a local copy of the pinned fixture and save these commands in a script. Substitute the fixture path on the first line. Run the script with `dotnet run -c Release --project src/SDNES.Cli -- --ppu-startup-offset 0 path/to/script.txt`. The Start press spans the same transitions as the direct-board run. The two long steps fit the CLI's signed step count and stop at edge 3,000,059,440.
+
+```text
+load path/to/AccuracyCoin.nes
+power-on
+buttons 1 0x08 28589441
+buttons 1 0 30059441
+step 30059440
+step 1500000000
+step 1470000000
+inspect Wram 0x35 11
+inspect Wram 0x400 256
+```
+
+The corrected CLI run matched the direct-board result page exactly. WRAM `$0035` indicates the run stopped, `$0037/$0038` are both `$93` (147 total and passed), and `$003F` is zero (no skips).
+
+## Corrected behavioral baseline and throughput
+
+The qualified local source revision is `20a17e7e3041ef7eb5c6c52b48eddf1172700741`. GitHub stays at the optimized preview baseline `0ea6e0ca7368faf5d778adeac9c223722b4a72ce` pending owner review.
+
+Three interleaved Release JIT pairs used the same host, deterministic workload and 2.2 million-transition warmup as the optimized preview. The measured windows were 96 million transitions for board and machine and approximately 72 million for game.
+
+| Scenario | Published transitions/s | Corrected transitions/s | Median change |
+| --- | ---: | ---: | ---: |
+| Bare motherboard | 19,265,452 | 18,812,559 | −2.35% |
+| Headless machine | 16,559,545 | 16,581,987 | +0.14% |
+| Game window | 12,948,696 | 13,572,318 | +4.82% |
+
+Headless ranges overlapped and both versions had zero managed collections. The game ranges also overlapped. The first bare-board batch favored the preview in all three pairs. In four additional interleaved board-only pairs of 144 million transitions, the medians were 19,111,552 and 19,070,211 transitions/s (−0.22%). Each version led twice. The repeated measurements show no material throughput regression. [Published benchmark methodology](../Performance/PostD44Performance.md#combined-release-results)

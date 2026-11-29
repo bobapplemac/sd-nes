@@ -254,10 +254,13 @@ internal static class SignalCatalog
         SampleRange(board, target, FirstSpriteSource + SpriteSources.Length, signalCount);
     }
 
-    private static void SampleRange(Motherboard board, Span<SignalReading> target, int first, int endExclusive)
+    private static void SampleRange(Motherboard board, Span<SignalReading> target, int firstSignalIndex, int endSignalIndexExclusive)
     {
-        for (int index = first; index < endExclusive; index++)
-            target[index] = Sources[index].Read(board);
+        int count = endSignalIndexExclusive - firstSignalIndex;
+        ReadOnlySpan<SignalSource> sources = Sources.AsSpan(firstSignalIndex, count);
+        Span<SignalReading> readings = target.Slice(firstSignalIndex, count);
+        for (int index = 0; index < count; index++)
+            readings[index] = sources[index].Read(board);
     }
 
     public static SignalReading ReadSettledSignal(Motherboard board, int index) => Sources[index].Read(board);

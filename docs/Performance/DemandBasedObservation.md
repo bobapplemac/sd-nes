@@ -252,3 +252,30 @@ The directed bus case confirms that connecting and driving another source leaves
 Four interleaved bare-board pairs of 96 million transitions improved the median from 14,787,127 to 15,314,028 transitions/s (+3.6%). Each pair favored reading the pin inputs once. Four interleaved 12 million-transition pairs put headless medians at 2,760,012 and 2,762,535. Desktop game medians were 2,563,620 and 2,521,994. The experiment establishes a bare-board improvement with little overall change in the complete machine. The directed controller trace checks both active-low read-select pins together. All standard Release tests and all 16 published replay digests matched before full qualification.
 
 All 392 full Release cases passed with zero skips. The native AccuracyCoin transcript and result page again matched the published run byte for byte. The follow-up headless profile over 24 million measured transitions attributed 68.43% inclusive to `SampleSettledSignals` and 19.34% to the motherboard step. The worker used 8.95 CPU seconds over 9.06 wall seconds. The snapshot proposal remains pending owner review.
+
+## Catalog reader layout experiment
+
+At `a23ebf6`, catalog acquisition remains the largest measured cost. Compare reading the existing callbacks from one array built from the catalog at initialization. This keeps a single definition of each signal and preserves public IDs, ordering and checkpoint masks. Both sparse and bulk reads use the same callbacks. It adds one small static array of references and does not track new per-device or per-edge state.
+
+Three interleaved 12 million-transition trials per workload put the isolated catalog medians at 802,779 and 789,576 transitions/s. Headless medians were 2,673,668 and 2,699,401. Graphical gameplay medians were 2,579,979 and 2,551,440. The standard suite and exact replay passed. The isolated catalog was slower and the complete machine results were mixed. The added array was reverted.
+
+## Catalog range experiment
+
+The local .NET 10 Release Tier 1 listing for `SampleRange` shows one range check on the destination and one on the source for each reading. Test forming equal-sized source and destination spans once before iterating. The two spans describe the requested range directly, reusing the existing catalog and readers with no new state or changes to acquisition decisions.
+
+The candidate's Tier 1 listing validates the two ranges before the loop. The separate bounds check inside an inlined sprite-register accessor remains. Three interleaved 12 million-transition trials per workload put catalog medians at 811,754 and 827,199 transitions/s (+1.9%), headless at 2,759,088 and 2,898,077 (+5.0%), and desktop gameplay at 2,479,096 and 2,531,886 (+2.1%). All 367 standard Release cases and all 16 published replay digests matched before full qualification.
+
+The full 392-case Release qualification passed with zero skips. The matrix below uses three trials of 8.4 million measured transitions after the same 2.2 million-transition warmup. The headless machine used 0.02 managed B/transition and zero collections, while WAV used 5.25 managed B/transition and 11 collections of each generation. The motherboard source here is unchanged from the previous native AccuracyCoin verification at `a23ebf6`.
+
+| Scenario | Transitions/s | Native speed |
+|---|---:|---:|
+| Bare motherboard | 14,885,448 | 34.65% |
+| Motherboard + full catalog | 831,533 | 1.94% |
+| Headless machine | 3,007,931 | 7.00% |
+| Headless video | 2,840,514 | 6.61% |
+| Headless A/V | 2,819,519 | 6.56% |
+| Headless runner | 2,942,357 | 6.85% |
+| Graphical game | 2,652,774 | 6.18% |
+| Graphical WAV | 2,360,205 | 5.49% |
+| Workbench | 2,702,491 | 6.29% |
+| Active analyzer | 2,323,876 | 5.41% |

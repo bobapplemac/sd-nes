@@ -1,5 +1,7 @@
 # AccuracyCoin Address $2004 behavior
 
+**The corrected baseline passed 147/147 native AccuracyCoin cases with zero skips.** This qualifies the complete pinned ROM at the default startup alignment. The isolated $2004 path additionally passes at all four startup alignments. Exact coincident strobes and D34 immediate row copies remain unqualified. [Reproduction](#reproduce-the-complete-result-through-the-cli)
+
 The original public baseline is `54fcb02655010b2f675c7319f50f0c0eb76c06df`. The post-optimization, pre-correction development preview is `0ea6e0ca7368faf5d778adeac9c223722b4a72ce`, verified on GitHub `main` after a fast-forward. It passed all 392 Release cases and retained the original complete native 146/147 transcript. [Published preview](https://github.com/bobapplemac/sd-nes/commit/0ea6e0ca7368faf5d778adeac9c223722b4a72ce) · [Optimized performance baseline](../Performance/PostD44Performance.md)
 
 The single pre-correction failure is **PPU Misc. → Address $2004 behavior**. The pinned ROM (`fa5e13463e497626cc3c460662f9d56a08d75603`, SHA-256 `76081AEAFA8E0DF857EB7CACE90A826CB562282AABED3B42123D5B8BD9A9D622`) reported 146/147 with zero skips on both public baselines. Their entire 256-byte result pages matched. The case stored `$2A` at physical CPU WRAM `$045B`. The fixture encodes a failure as `(subtest << 2) | 2`, so `$2A` identifies subtest A, the tenth check. The expected case result for the reference revision G is `$41`. [Pinned test body](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/AccuracyCoin.asm#L7804-L8008) · [Author's expectations](https://github.com/100thCoin/AccuracyCoin/blob/fa5e13463e497626cc3c460662f9d56a08d75603/README.md#address-2004-behavior)
@@ -43,7 +45,7 @@ The default-alignment native menu run finished at **147/147 with zero skips**. A
 
 ## Reproduce the complete result through the CLI
 
-Use a local copy of the pinned fixture and save these commands in a script. Substitute the fixture path on the first line. Run the script with `dotnet run -c Release --project src/SDNES.Cli -- --ppu-startup-offset 0 path/to/script.txt`. The Start press spans the same transitions as the direct-board run. The two long steps fit the CLI's signed step count and stop at edge 3,000,059,440.
+Use a local copy of AccuracyCoin at revision `fa5e13463e497626cc3c460662f9d56a08d75603`. Verify the ROM's SHA-256 is `76081AEAFA8E0DF857EB7CACE90A826CB562282AABED3B42123D5B8BD9A9D622`. Save these commands in a script and substitute the fixture path on the first line. Run the script with `dotnet run -c Release --project src/SDNES.Cli -- --ppu-startup-offset 0 path/to/script.txt`. The Start press spans the same transitions as the direct-board run. The two long steps fit the CLI's signed step count and stop at edge 3,000,059,440. [Pinned fixture source](https://github.com/100thCoin/AccuracyCoin/tree/fa5e13463e497626cc3c460662f9d56a08d75603)
 
 ```text
 load path/to/AccuracyCoin.nes
@@ -61,7 +63,7 @@ The corrected CLI run matched the direct-board result page exactly. WRAM `$0035`
 
 ## Corrected behavioral baseline and throughput
 
-The qualified local source revision is `20a17e7e3041ef7eb5c6c52b48eddf1172700741`. GitHub stays at the optimized preview baseline `0ea6e0ca7368faf5d778adeac9c223722b4a72ce` pending owner review.
+Use `20a17e7e3041ef7eb5c6c52b48eddf1172700741` as the corrected source baseline for differential validation. The owner approved publishing that correction as a development preview. The earlier `0ea6e0ca7368faf5d778adeac9c223722b4a72ce` baseline remains the optimized pre-correction comparison and `54fcb02655010b2f675c7319f50f0c0eb76c06df` remains the original published baseline. Use the result-page and transcript digests above with the pinned fixture and recorded inputs. Owner source and release gates remain open.
 
 Three interleaved Release JIT pairs used the same host, deterministic workload and 2.2 million-transition warmup as the optimized preview. The measured windows were 96 million transitions for board and machine and approximately 72 million for game.
 

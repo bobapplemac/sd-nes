@@ -4,6 +4,8 @@
 
 **Working development preview**
 
+**All 147 native AccuracyCoin cases passed with zero skips.** The complete pinned ROM ran through its own test menu at the default NTSC startup alignment. [Qualification and reproduction](#accuracycoin-qualification)
+
 A readable, clock-stepped simulation of the North American NTSC NES-001. The motherboard connects independently modeled chips through shared digital signals and buses. Chips own their registers, clock division, and hardware operations. The portable library exposes the resulting digital state and timing for inspection.
 
 The human-readable C# source is a primary deliverable, at least as important as the compiled executable. It serves as a living technical reference that readers can learn from by reading the code alone.
@@ -31,7 +33,7 @@ The human-readable C# source is a primary deliverable, at least as important as 
 
 ## Performance
 
-Release JIT benchmarks ran on an AMD Ryzen 9 5950X with Windows 11 25H2 x64, .NET SDK 10.0.401 and runtime 10.0.12. Each median uses three fresh processes, an authored deterministic NROM workload, 2.2 million warmup transitions, and a target of 24 million measured transitions. The desktop tests use the uncapped Avalonia game window and count its actual simulated transitions. [Methodology and reproduction](docs/Performance/PostD44Performance.md#combined-release-results)
+The optimized preview baseline (`0ea6e0c`) was benchmarked in Release JIT on an AMD Ryzen 9 5950X with Windows 11 25H2 x64, .NET SDK 10.0.401 and runtime 10.0.12. Each median uses three fresh processes, an authored deterministic NROM workload, 2.2 million warmup transitions, and a target of 24 million measured transitions. The desktop tests use the uncapped Avalonia game window and count its actual simulated transitions. Paired runs after the $2004 correction showed no material throughput regression. [Methodology and reproduction](docs/Performance/PostD44Performance.md#combined-release-results) · [Correction benchmark](docs/Validation/AccuracyCoinOamData.md#corrected-behavioral-baseline-and-throughput)
 
 | Workload | Median master transitions/s | Approximate native speed |
 | --- | ---: | ---: |
@@ -43,13 +45,17 @@ Release JIT benchmarks ran on an AMD Ryzen 9 5950X with Windows 11 25H2 x64, .NE
 
 The original published revision, `54fcb02`, sustained 14.19 million transitions/s on the bare motherboard over the same 24 million-transition interval. The optimized build is 36% faster in that workload. Compared with the original shorter runs, the measured headless rate is about 34× higher and the game-window rate about 18× higher. Those two comparisons use different measurement intervals. Headless allocation fell from 72.02 to 0.02 managed bytes per transition. Each master transition still runs through the canonical hardware model. [Original measurements](docs/Performance/README.md) · [D44 fault contract and results](docs/Performance/FaultCheckpointReview.md#d44-approved-refinement)
 
+## AccuracyCoin qualification
+
+The corrected behavioral baseline is `20a17e7`. The complete native run and a separate public CLI run both scored **147/147 with zero skips** using AccuracyCoin revision `fa5e13463e497626cc3c460662f9d56a08d75603`. The isolated $2004 case and ROM-independent OAMDATA tests pass at startup offsets 0, 2, 4, and 6. The full local Release regression passed 396 cases with zero skips. [Pinned AccuracyCoin source](https://github.com/100thCoin/AccuracyCoin/tree/fa5e13463e497626cc3c460662f9d56a08d75603) · [Results and differential baseline](docs/Validation/AccuracyCoinOamData.md#complete-native-rom-result)
+
+To reproduce the full result, obtain the pinned ROM locally, verify its SHA-256, and save the reproduction commands as a script. Run it with `dotnet run -c Release --project src/SDNES.Cli -- --ppu-startup-offset 0 path/to/script.txt`. Passing all 147 pass/fail cases establishes the result for this pinned suite and configuration. Physical hardware has behaviors and timing boundaries beyond the suite's coverage. [ROM digest and script](docs/Validation/AccuracyCoinOamData.md#reproduce-the-complete-result-through-the-cli)
+
 ## Preview limits
 
 Execution remains below real time on the measured system. Live audio can be intermittent. Offline WAV recording plays back at the intended speed.
 
-The optimized preview passed all 392 applicable Release cases and scored **146/147** with zero skips in the complete pinned AccuracyCoin ROM. The sole failure is **PPU Misc. → Address $2004 behavior**. A rendering-time OAMDATA write preserves the two low OAMADDR bits in this preview, where the test expects them to clear. [AccuracyCoin investigation](docs/Validation/AccuracyCoinOamData.md)
-
-Supported cartridge hardware is NROM. MMC1, 10NES authentication, the expansion port, and analog electrical behavior are outside the current implementation boundary. Some immediate OAM effects and an exact sprite pre-render transition still have qualified limitations. This source publication is a development preview. Component-level owner source acceptance, full reference conformance, and formal release approval remain open. [Scope and limitations](docs/Project/Charter.md#scope) · [Release review](docs/Planning/OwnerReview.md#release-review)
+Supported cartridge hardware is NROM. MMC1, 10NES authentication, the expansion port, and analog electrical behavior are outside the current implementation boundary. Exact coincident CPU-port and OAM evaluation or fetch strobes remain unqualified. Immediate OAM row-copy behavior under D34 and the exact pre-render sprite transition under D43 remain uncertain. Component-level VAL-012 acceptance, full reference conformance, and formal release approval remain open. [Scope and limitations](docs/Project/Charter.md#scope) · [Release review](docs/Planning/OwnerReview.md#release-review)
 
 ## Document conventions
 

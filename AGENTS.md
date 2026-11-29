@@ -7,6 +7,8 @@ Work in the owner-provided `sd-nes` repository. The canonical machine is the Nor
 
 The [recorded provisional G0 decision](docs/Planning/OwnerReview.md#g0-readiness-assessment) authorized the original implementation. The owner has [closed the autonomous development phase](docs/Planning/OwnerReview.md#autonomous-development-phase-complete). Follow the current owner instructions for public development and maintain the [owner-review queue](docs/Planning/OwnerReview.md#review-queue). Final owner source acceptance of major components remains mandatory.
 
+The owner ended autonomous implementation after publication of the qualified $2004 development preview. Subsequent changes are owner-directed and part of collaborative source review and refinement. [Publication and review status](docs/Planning/OwnerReview.md#release-review)
+
 ## Work discipline
 - Work one bounded package at a time. Read its governing requirements and dependencies; stop if missing or contradictory.
 - Start with applicable hardware documentation and established validation. When those leave a gap, compare accuracy-oriented emulators, FPGA implementations and hardware reference models. Agreement between credible implementations supports an initial behavioral baseline. Record revisions or versions, sections, applicability, differences and limits. Treat implementation agreement as reference practice with limited evidentiary scope.

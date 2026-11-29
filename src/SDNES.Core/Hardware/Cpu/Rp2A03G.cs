@@ -97,9 +97,10 @@ internal sealed partial class Rp2A03G(
     public void DriveCpuBusPins()
     {
         // M2's early rise precedes the core's write-data phase by three transitions.
-        m2Driven.Value = resetN.Value;
-        m2.Value = m2Driven.Value && CpuCyclePhase >= M2RisePhase;
-        busValid.Value = resetN.Value;
+        bool resetReleased = resetN.Value;
+        m2Driven.Value = resetReleased;
+        m2.Value = resetReleased && CpuCyclePhase >= M2RisePhase;
+        busValid.Value = resetReleased;
         address.Value = busOwner switch
         {
             CpuBusOwner.OamRead => (ushort)((oamSourcePage << 8) | oamSourceOffset),
@@ -107,17 +108,19 @@ internal sealed partial class Rp2A03G(
             CpuBusOwner.DmcRead => Apu.Dmc.ReaderAddress,
             _ => Core.BusAddress
         };
-        read.Value = busOwner == CpuBusOwner.Core ? Core.BusRead : busOwner != CpuBusOwner.OamWrite;
+        bool isReadCycle = busOwner == CpuBusOwner.Core ? Core.BusRead : busOwner != CpuBusOwner.OamWrite;
+        read.Value = isReadCycle;
 
         // The RP2A03G's controller selects follow the entire read cycle.
-        bool reading = busValid.Value && read.Value;
-        controllerRead1N.Value = !(reading && InternalReadAddress == Controller1Address);
-        controllerRead2N.Value = !(reading && InternalReadAddress == Controller2Address);
+        bool reading = resetReleased && isReadCycle;
+        ushort internalReadAddress = InternalReadAddress;
+        controllerRead1N.Value = !(reading && internalReadAddress == Controller1Address);
+        controllerRead2N.Value = !(reading && internalReadAddress == Controller2Address);
         out0.Value = (controllerOutputLatch & 1) != 0;
         out1.Value = (controllerOutputLatch & 2) != 0;
         out2.Value = (controllerOutputLatch & 4) != 0;
 
-        if (busValid.Value && !read.Value && CpuCyclePhase >= WriteDriveStartPhase)
+        if (resetReleased && !isReadCycle && CpuCyclePhase >= WriteDriveStartPhase)
             dataDriver.Drive(busOwner == CpuBusOwner.OamWrite ? oamBufferedByte!.Value : Core.BusWriteData);
         else
             dataDriver.Release();

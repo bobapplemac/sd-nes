@@ -173,11 +173,12 @@ public sealed class ObservationTests
         }
 
         const string port1ReadN = "Rp2A03G.ControllerRead1N";
+        const string port2ReadN = "Rp2A03G.ControllerRead2N";
         const string port1SerialN = "Board.ControllerSerial1N";
         const string port2SerialN = "Board.ControllerSerial2N";
         const string pad1ShiftRegister = "Controller1.ShiftRegister";
         const string pad2ShiftRegister = "Controller2.ShiftRegister";
-        string[] signals = [port1ReadN, port1SerialN, port2SerialN, pad1ShiftRegister, pad2ShiftRegister];
+        string[] signals = [port1ReadN, port2ReadN, port1SerialN, port2SerialN, pad1ShiftRegister, pad2ShiftRegister];
         using var observedTrace = observed.CreateTraceCapture(signals, 64);
         using var controlTrace = control.CreateTraceCapture(signals, 64);
 
@@ -189,6 +190,7 @@ public sealed class ObservationTests
         }
 
         Assert.AreEqual(0U, selected.Signals[port1ReadN].Value);
+        Assert.AreEqual(new SignalReading(1, 1, 1, 0), selected.Signals[port2ReadN]);
         Assert.AreEqual(new SignalReading(0, 1, 1, 0), selected.Signals[port1SerialN]);
         Assert.AreEqual(new SignalReading(1, 1, 1, 0), selected.Signals[port2SerialN]);
         Assert.AreEqual(new SignalReading(0xFE, 0, 0xFF, 0), selected.Signals[pad1ShiftRegister]);
